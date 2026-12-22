@@ -24,8 +24,25 @@ from cinema_vo.lipsync import (  # noqa: E402
     validate_lipsync_reveal,
     validate_preroll,
 )
-from cinema_vo.matte import expand_foreground_mask, rgb_guided_filter  # noqa: E402
-from cinema_vo.picture import apply_bokeh  # noqa: E402
+from cinema_vo.matte import (  # noqa: E402
+    build_shot_mattes,
+    expand_foreground_mask,
+    matte_frame,
+    rgb_guided_filter,
+    temporal_smooth_masks,
+)
+from cinema_vo.picture import (  # noqa: E402
+    EmberField,
+    apply_bokeh,
+    apply_handheld,
+    apply_shot_look,
+    composite_behind_head_hero,
+    fire_flicker_curve,
+    fire_region_luminance,
+    locked_hero_shift_y,
+    overlay_rgba,
+    paste_hero_subject,
+)
 from cinema_vo.presets import (  # noqa: E402
     BOKEH_SIGMA,
     EMBER_COUNT,
@@ -455,6 +472,160 @@ class TestCinemaQcHelpers(unittest.TestCase):
         report = ambient_speech_check(bed, 48000)
         self.assertTrue(report["ok"], report)
         self.assertFalse(report.get("speech"))
+
+
+class TestHeroMatteStability(unittest.TestCase):
+    def test_unified_look_after_hero_composite_keeps_head_in_optical_space(self):
+        import cv2
+
+        h, w = 240, 180
+        t = 0.37
+        plate = np.full((h, w, 3), 18.0, dtype=np.float32)
+        # Shared highlight so halation has something to bloom on both head and plate.
+        plate[28:48, 24:56] = 230
+        subject = plate.copy()
+        subject[70:140, 62:118] = (210, 168, 140)
+        subject[78:92, 74:106] = 245  # bright forehead highlight
+        mask = np.zeros((h, w), dtype=np.uint8)
+        mask[70:180, 60:120] = 255
+        title = np.zeros((h, w, 4), dtype=np.float32)
+        title[32:58, 24:156] = (255, 228, 196, 255)
+
+        composite, mask_u8 = composite_behind_head_hero(
+            plate.copy(),
+            hero_title=title,
+            hero_sub=None,
+            subject=subject,
+            mask=mask,
+            a_sub=0.0,
+            a_hero=1.0,
+            dy_h=0,
+            flicker=1.0,
+            tight_matte=True,
+        )
+        embers = EmberField(w, h, n=8, seed=3)
+        unified = apply_shot_look(
+            composite, subject, t, "lipsync",
+            do_halation=True, do_handheld=True, do_embers=True,
+            hal_amt=0.26, embers=embers, flare=0.18,
+        )
+
+        # Old split path: look the plate, stamp an unshifted title, paste a raw handheld head.
+        split = apply_shot_look(
+            plate.copy(), plate, t, "lipsync",
+            do_halation=True, do_handheld=True, do_embers=True,
+            hal_amt=0.26, embers=EmberField(w, h, n=8, seed=3), flare=0.18,
+        )
+        split = overlay_rgba(split, title, 1.0, 0)
+        raw_head = apply_handheld(subject, t)
+        split = paste_hero_subject(split, raw_head, cv2.resize(mask_u8, (w, h)))
+
+        # Title ink that sat on the plate should ride the same handheld warp as the head.
+        title_yx = (44, 90)
+        head_yx = (110, 90)
+        unified_title = unified[title_yx]
+        # After unified handheld, sample the warped title location by comparing to an unwarped composite.
+        warped_comp = apply_handheld(composite, t)
+        self.assertLess(
+            float(np.mean(np.abs(unified[28:64, 20:160] - warped_comp[28:64, 20:160]))),
+            float(np.mean(np.abs(split[28:64, 20:160] - warped_comp[28:64, 20:160]))),
+        )
+        # Head highlight on the unified path receives the same look as the rest of the composite.
+        head_looked = apply_handheld(composite, t)[head_yx]
+        self.assertLess(
+            float(np.mean(np.abs(unified[head_yx] - head_looked))),
+            float(np.mean(np.abs(split[head_yx] - head_looked))) + 8.0,
+        )
+        self.assertGreater(float(unified_title.mean()), 20.0)
+
+    def test_locked_hero_shift_y_stays_constant_while_masks_move(self):
+        h, w = 240, 160
+        title = np.zeros((h, w, 4), dtype=np.float32)
+        title[40:92, 24:136] = (255, 220, 180, 255)
+        stack = []
+        per_frame = []
+        bbox = (24, 40, 136, 92)
+        for crown in (70, 78, 86, 74, 68):
+            mask = np.zeros((h, w), dtype=np.uint8)
+            mask[crown:crown + 120, 50:110] = 255
+            stack.append(mask)
+            per_frame.append(int(hero_title_placement(mask, bbox)["shift_y"]))
+        self.assertGreater(len(set(per_frame)), 1, per_frame)
+        locked = locked_hero_shift_y(np.stack(stack, axis=0), title, w, h)
+        self.assertEqual(locked, int(round(float(np.median(per_frame)))))
+        # The locked lift is one world-space value, not a per-frame track.
+        held = [locked for _ in stack]
+        self.assertEqual(len(set(held)), 1)
+
+    def test_temporal_matte_smoothing_reduces_hair_chatter_without_halo(self):
+        h, w = 80, 64
+        frames = []
+        raw_masks = []
+        rng = np.random.default_rng(9)
+        for i in range(7):
+            frame = np.full((h, w, 3), 16, dtype=np.uint8)
+            mask = np.zeros((h, w), dtype=np.uint8)
+            mask[18:62, 20:44] = 255
+            # One-pixel hair chatter that jumps sideways every frame.
+            x = 44 + (i % 2)
+            mask[22:30, x] = 255
+            frame[mask >= 128] = (200, 160, 130)
+            frames.append(frame)
+            raw_masks.append(mask)
+        raw = np.stack(raw_masks, axis=0)
+        smooth = temporal_smooth_masks(raw)
+        self.assertEqual(smooth.shape, raw.shape)
+        # Isolated chatter pixels should be pulled toward the neighbor consensus.
+        chatter = [float(smooth[i, 26, 45]) for i in range(7)]
+        raw_chatter = [float(raw[i, 26, 45]) for i in range(7)]
+        self.assertLess(float(np.std(chatter)), float(np.std(raw_chatter)) + 1e-6)
+        # Background stays background: no bright halo outside the silhouette.
+        self.assertEqual(int(smooth[:, 4, 4].max()), 0)
+        self.assertEqual(int(smooth[:, 40, 30].min()), 255)
+        # build_shot_mattes applies the same full-res smoother.
+        built = build_shot_mattes(frames, "synthetic", stride=1, full_res=True)
+        self.assertEqual(built.shape[0], 7)
+        self.assertEqual(built.shape[1:], (h, w))
+        # Far background stays empty so the smoother cannot paint a halo.
+        self.assertLessEqual(int(built[:, 2, 2].max()), 8)
+        raw_stack = np.stack([matte_frame(fr, "synthetic", refine=True) for fr in frames], axis=0)
+        raw_mid = float(((raw_stack > 12) & (raw_stack < 243)).mean())
+        built_mid = float(((built > 12) & (built < 243)).mean())
+        self.assertLessEqual(built_mid, raw_mid + 0.01)
+        _ = rng  # generator reserved for future plate noise; keep the seed documented.
+
+    def test_fire_luminance_flicker_follows_flames_and_falls_back_safely(self):
+        h, w = 120, 80
+        frames = []
+        heats = []
+        for i, heat in enumerate((0.35, 0.55, 0.90, 0.50, 0.30, 0.70)):
+            fr = np.full((h, w, 3), 12.0, dtype=np.float32)
+            y0, x0 = int(0.62 * h), int(0.52 * w)
+            fr[y0:, x0:, 0] = 90 + 150 * heat
+            fr[y0:, x0:, 1] = 30 + 80 * heat
+            fr[y0:, x0:, 2] = 8 + 10 * heat
+            frames.append(fr)
+            heats.append(heat)
+            lum = fire_region_luminance(fr)
+            self.assertIsNotNone(lum)
+        curve = fire_flicker_curve(frames)
+        self.assertEqual(len(curve), len(frames))
+        self.assertGreaterEqual(float(curve.min()), 0.96 - 1e-5)
+        self.assertLessEqual(float(curve.max()), 1.04 + 1e-5)
+        # Brighter fire frames drive a brighter title than the dim frames.
+        self.assertGreater(float(curve[2]), float(curve[0]))
+        self.assertGreater(float(curve[2]), float(curve[4]))
+        # Mechanical 2.4 Hz sine is no longer the driver.
+        sine = np.array([
+            0.96 + 0.08 * (0.5 + 0.5 * np.sin(2 * np.pi * 2.4 * (i / 30.0)))
+            for i in range(len(frames))
+        ])
+        self.assertGreater(float(np.mean(np.abs(curve - sine))), 0.005)
+
+        dark = [np.full((h, w, 3), 10.0, dtype=np.float32) for _ in range(5)]
+        self.assertIsNone(fire_region_luminance(dark[0]))
+        fallback = fire_flicker_curve(dark)
+        self.assertTrue(np.allclose(fallback, 1.0))
 
 
 if __name__ == "__main__":

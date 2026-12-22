@@ -168,6 +168,55 @@ def matte_frame(frame_rgb: np.ndarray, backend: str, *, refine: bool = True) -> 
     return refine_hair_mask(frame_rgb, mask) if refine else mask
 
 
+# 5-frame temporal kernel for full-res hero / lip-sync stacks. Hair edges
+# chatter when each frame is matted independently; this weighted blend kills
+# the shimmer without growing a bright fringe.
+TEMPORAL_SMOOTH_KERNEL = (0.1, 0.2, 0.4, 0.2, 0.1)
+
+
+def temporal_smooth_masks(
+    masks: np.ndarray,
+    kernel: tuple[float, ...] | list[float] = TEMPORAL_SMOOTH_KERNEL,
+) -> np.ndarray:
+    """Blend adjacent full-res mattes and keep hair edges tight.
+
+    Edge frames replicate the nearest sample. Confident background stays
+    background so the temporal blend cannot paint a halo outside the current
+    silhouette. The current-frame core stays solid.
+    """
+    _ensure_cv2()
+    arr = np.asarray(masks)
+    if arr.ndim != 3 or arr.shape[0] == 0:
+        return arr
+    if arr.shape[0] == 1:
+        return arr.astype(np.uint8, copy=False)
+    weights = np.asarray(kernel, dtype=np.float32)
+    if weights.size < 1:
+        return np.clip(arr, 0, 255).astype(np.uint8)
+    weights = weights / float(weights.sum())
+    radius = int(weights.size // 2)
+    n, h, w = arr.shape
+    src = arr.astype(np.float32)
+    out = np.empty_like(src)
+    for i in range(n):
+        acc = np.zeros((h, w), dtype=np.float32)
+        for j, wgt in enumerate(weights):
+            idx = min(n - 1, max(0, i + (j - radius)))
+            acc += float(wgt) * src[idx]
+        cur = src[i]
+        # Snap near-binary values so a mid-alpha halo cannot bloom.
+        acc[acc < 12.0] = 0.0
+        acc[acc > 243.0] = 255.0
+        # Never raise pixels that are background on the current frame.
+        bg = cur <= 8.0
+        acc[bg] = np.minimum(acc[bg], cur[bg])
+        # Keep the current core solid.
+        core = cur >= 250.0
+        acc[core] = np.maximum(acc[core], cur[core])
+        out[i] = acc
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
 def build_shot_mattes(
     frames: list[np.ndarray],
     backend: str,
@@ -190,6 +239,8 @@ def build_shot_mattes(
                 last = cv2.resize(m, (max(1, w // 3), max(1, h // 3)), interpolation=cv2.INTER_AREA)
         masks.append(last)
     arr = np.stack(masks, axis=0)
+    if full_res:
+        arr = temporal_smooth_masks(arr)
     if out_path:
         os.makedirs(os.path.dirname(os.path.abspath(out_path)) or ".", exist_ok=True)
         np.save(out_path, arr)
@@ -204,6 +255,39 @@ def load_masks(path: str, expect_hw: tuple[int, int] | None = None) -> np.ndarra
     if expect_hw is not None and (arr.shape[-2] != expect_hw[0] or arr.shape[-1] != expect_hw[1]):
         return None
     return arr
+
+
+def load_or_build_mattes(
+    frames: list[np.ndarray],
+    backend: str,
+    mask_path: str,
+    stride: int = 1,
+    *,
+    full_res: bool = True,
+    expect_hw: tuple[int, int] | None = None,
+) -> np.ndarray:
+    """Load a cached stack, or build one. Full-res caches get temporal smoothing.
+
+    Older `mask_<shot>.npy` caches are reused and smoothed once into
+    `mask_<shot>_t5.npy` so a re-render does not have to rematte every frame.
+    """
+    _ensure_cv2()
+    hw = expect_hw or (frames[0].shape[0], frames[0].shape[1])
+    smooth_path = mask_path
+    if full_res:
+        root, ext = os.path.splitext(mask_path)
+        smooth_path = f"{root}_t5{ext or '.npy'}"
+    cached = load_masks(smooth_path, expect_hw=hw)
+    if cached is not None:
+        return cached
+    if full_res:
+        legacy = load_masks(mask_path, expect_hw=hw)
+        if legacy is not None:
+            smoothed = temporal_smooth_masks(legacy)
+            os.makedirs(os.path.dirname(os.path.abspath(smooth_path)) or ".", exist_ok=True)
+            np.save(smooth_path, smoothed)
+            return smoothed
+    return build_shot_mattes(frames, backend, smooth_path, stride=stride, full_res=full_res)
 
 
 def expand_foreground_mask(person_mask: np.ndarray) -> np.ndarray:
