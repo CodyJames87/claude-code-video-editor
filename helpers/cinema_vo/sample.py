@@ -44,7 +44,9 @@ def _flame_frame(t: float, w: int, h: int, rng: np.random.Generator) -> np.ndarr
     yy, xx = np.mgrid[0:h, 0:w]
     nx = xx / w
     ny = yy / h
-    flicker = 0.55 + 0.45 * np.sin(2 * np.pi * (1.7 * t + 0.15 * np.sin(8 * t)))
+    # Keep the smoke plate bright enough that the texture loop does not dip
+    # backward toward the darker hero plate.
+    flicker = 0.82 + 0.18 * np.sin(2 * np.pi * (1.7 * t + 0.15 * np.sin(8 * t)))
     heat = np.clip(1.15 - ny * 0.85 + 0.18 * np.sin(6 * nx + t * 3.0), 0, 1)
     r = np.clip(40 + 215 * heat * flicker, 0, 255)
     g = np.clip(10 + 110 * heat * flicker * (0.4 + 0.6 * (1 - ny)), 0, 255)
@@ -129,9 +131,9 @@ def build_sample(out_dir: str, *, smoke: bool = True) -> str:
             {"id": "cold", "kind": "texture", "src": os.path.join(media, "texture.mp4"),
              "start": 0.0, "end": 1.80, "dissolve": {"toShot": "seated", "start": 1.40}},
             {"id": "seated", "kind": "subject", "src": os.path.join(media, "subject.mp4"),
-             "start": 1.80, "end": 3.20, "srcStart": 0.0, "matte": True},
+             "start": 1.80, "end": 3.20, "srcStart": 0.0, "matte": True, "motion": "walk-in-sit"},
             {"id": "flash", "kind": "flash", "src": os.path.join(media, "flash.mp4"),
-             "start": 3.20, "end": 3.55, "srcStart": 0.0},
+             "start": 3.20, "end": 3.55, "srcStart": 0.0, "crop": "tight"},
             {"id": "hero", "kind": "hero", "src": os.path.join(media, "subject.mp4"),
              "start": 3.55, "end": 6.40, "srcStart": 0.4, "matte": True},
             {"id": "lipsync", "kind": "lipsync", "src": os.path.join(media, "subject.mp4"),
@@ -190,15 +192,16 @@ def build_sample(out_dir: str, *, smoke: bool = True) -> str:
             "attribution": "A FOUNDER SAID...",
             "truth": "Starting over is a skill you can repeat.",
             "acts": {
-                "act1": "Vulnerable setup over slow texture, then the subject. Editorial serif.",
-                "cut": "Macro texture flash and a short music silence.",
-                "act2": "Conviction. Silent B-roll, then a 0.50 s dissolve into 1:1 lip-sync of the climax line. Behind-head hero title.",
+                "act1": "Vulnerable setup over slow texture, then kinetic B-roll. Editorial serif.",
+                "cut": "Tight macro texture flash. Score continues unbroken through the Turn.",
+                "act2": "Conviction. Kinetic B-roll, then a 0.50 s dissolve into 1:1 lip-sync of the climax line. Behind-head hero title.",
             },
             "pauses": [
                 {"after": "hook", "seconds": 0.55, "why": "heartbeat breath"},
                 {"after": "setup", "seconds": 0.40, "why": "land the turn"},
             ],
-            "music": "Act 1 sparse pad; silence on the flash; Act 2 swell as the frame opens.",
+            "music": "One continuous cinema score through the climax; 1.0 s fade at the loop.",
+            "broll": "Kinetic subject motion; tight macros; zero bystander limbs.",
         },
         "voiceover": {
             "src": vo_path,
@@ -213,7 +216,11 @@ def build_sample(out_dir: str, *, smoke: bool = True) -> str:
             "gaps": gaps,
             "roomTone": {"start": 1.12, "end": 1.32},
         },
-        "music": {"enabled": True, "src": None, "score": "sparse pad to lush swell"},
+        "music": {
+            "enabled": True, "src": None, "continuous": True,
+            "preset": "interstellar-cinema", "fadeOutS": 1.0,
+            "score": "continuous piano-drone swell to climax",
+        },
         "ambience": {"enabled": True, "src": None, "kind": "fire"},
         "sfx": {"heartbeat": True, "whoosh": True, "boom": True, "heartbeatAt": 1.85},
         "timeline": timeline,
@@ -244,7 +251,11 @@ def build_sample(out_dir: str, *, smoke: bool = True) -> str:
             "matte": {"backend": "synthetic", "stride": 1},
         },
         "matte": {"backend": "synthetic", "stride": 3},
-        "look": {"bokeh": True, "halation": True, "embers": True, "handheld": True, "emberCount": 16},
+        "look": {
+            "bokeh": True, "bokehSigma": 6.5, "keepForeground": True,
+            "halation": True, "halationStrength": 0.26,
+            "embers": True, "handheld": True, "emberCount": 16, "hookVignette": True,
+        },
         "loudness": {"integratedLufs": -14.2},
         "output": {"dir": out_dir},
     }

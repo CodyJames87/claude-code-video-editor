@@ -11,15 +11,16 @@
     "attribution": "A FOUNDER SAID...",
     "truth": "Starting over is a skill you can repeat.",
     "acts": {
-      "act1": "Vulnerable setup. Pure texture cold open, then the subject. Editorial serif.",
-      "cut": "Macro texture flash plus a 0.45-0.60 s music silence.",
-      "act2": "Conviction. Silent atmospheric B-roll, then a 0.50 s dissolve into 1:1 lip-sync of the climax line. Behind-head hero title."
+      "act1": "Vulnerable setup. Pure texture cold open, then kinetic B-roll (walk-in / sit). Editorial serif.",
+      "cut": "Tight macro texture flash. Score continues unbroken through the Turn.",
+      "act2": "Conviction. Kinetic atmospheric B-roll, then a 0.50 s dissolve into 1:1 lip-sync of the climax line. Behind-head hero title."
     },
     "pauses": [
       { "after": "hook", "seconds": 1.25, "why": "heartbeat breath after the hook" },
       { "after": "turn", "seconds": 0.55, "why": "land the decision before Act 2" }
     ],
-    "music": "Act 1 sparse and narrow; dead silence on the flash; Act 2 lush swell as the letterbox opens."
+    "music": "One continuous Interstellar-style slice: ticking piano over drone, swelling strings and organ, cathedral crescendo under the climax, 1.0 s fade at the loop.",
+    "broll": "Empty chair, subject walks in and sits; tight macro cutaways; zero bystander limbs."
   },
   "voiceover": {
     "src": "public/media/cinema/vo.wav",
@@ -39,7 +40,10 @@
   "music": {
     "enabled": true,
     "src": "public/media/cinema/score.wav",
-    "score": "User-supplied or generated 3-act score. Leave src empty to synthesize an original pad."
+    "continuous": true,
+    "preset": "interstellar-cinema",
+    "fadeOutS": 1.0,
+    "score": "User-supplied or generated continuous cinema score. Leave src empty to synthesize the Interstellar-style bed."
   },
   "ambience": {
     "enabled": true,
@@ -79,14 +83,16 @@
       "start": 5.0,
       "end": 12.13,
       "srcStart": 0.0,
-      "matte": true
+      "matte": true,
+      "motion": "walk-in-sit"
     },
     {
       "id": "flash",
       "kind": "flash",
       "src": "public/media/cinema/flash.mp4",
       "start": 12.13,
-      "end": 12.50
+      "end": 12.50,
+      "crop": "tight"
     },
     {
       "id": "hero",
@@ -206,10 +212,20 @@
     "fireGlow": true,
     "trimFiller": ["you know"],
     "slowMoHold": 0.75,
-    "matte": { "backend": "rembg", "stride": 1 }
+    "matte": { "backend": "birefnet-portrait", "stride": 1 }
   },
-  "matte": { "backend": "auto", "stride": 2 },
-  "look": { "bokeh": true, "halation": true, "embers": true, "handheld": true, "emberCount": 28 },
+  "matte": { "backend": "auto", "stride": 1 },
+  "look": {
+    "bokeh": true,
+    "bokehSigma": 6.5,
+    "keepForeground": true,
+    "halation": true,
+    "halationStrength": 0.26,
+    "embers": true,
+    "emberCount": 28,
+    "handheld": true,
+    "hookVignette": true
+  },
   "loudness": { "integratedLufs": -14.2 },
   "output": { "dir": "out/sample-cinema-vo" }
 }

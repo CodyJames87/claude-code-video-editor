@@ -60,7 +60,10 @@ def validate_spec(spec: dict[str, Any], *, require_media: bool = True, smoke: bo
     if not isinstance(music, dict) or "enabled" not in music:
         errs.append("music.enabled must be set true or false")
     elif music.get("enabled") and not (sb.get("music") or music.get("score")):
-        errs.append("storyboard.music / music.score must describe the 3-act score when music is ON")
+        errs.append("storyboard.music / music.score must describe the continuous score when music is ON")
+    from .score import assert_continuous_score_spec
+    if isinstance(music, dict):
+        errs.extend(assert_continuous_score_spec(music if "enabled" in music else {**music, "enabled": False}))
     pauses = sb.get("pauses")
     if not pauses:
         errs.append("storyboard.pauses must list the intentional breathing pauses")
@@ -88,6 +91,19 @@ def validate_spec(spec: dict[str, Any], *, require_media: bool = True, smoke: bo
         errs.append("Frame 1 must be a pure texture / atmosphere cold open (shots[0].kind = texture)")
     if "flash" not in kinds and not smoke:
         errs.append("include a macro texture flash cut (kind=flash) into Act 2")
+    if not smoke:
+        for s in shots:
+            if s.get("kind") in ("flash", "texture") and s.get("crop") not in (None, "tight", "macro"):
+                errs.append(f"shot {s.get('id')} macro / texture must use a tight crop")
+            if s.get("kind") == "subject" and s.get("staticHold") and float(s.get("end", 0)) - float(s.get("start", 0)) > 3.5:
+                errs.append(f"shot {s.get('id')} is a long static seated hold; use kinetic B-roll (walk-in, sit, cutaway)")
+        look = spec.get("look") or {}
+        if look.get("bokehSigma") is not None and abs(float(look["bokehSigma"]) - 6.5) > 0.6:
+            errs.append("look.bokehSigma should stay near 6.5 (far-background blur only)")
+        if look.get("emberCount") is not None:
+            n = int(look["emberCount"])
+            if n < 25 or n > 28:
+                errs.append("look.emberCount must stay in the 25-28 sweet spot")
     if require_media:
         for s in shots:
             p = resolve_path(spec, s.get("src"))
@@ -123,6 +139,8 @@ def storyboard_gate(spec: dict[str, Any], *, allow_unapproved: bool = False) -> 
         print(f"  {k:12s}  {acts.get(k, '')}")
     print(f"  music:        {'ON' if (spec.get('music') or {}).get('enabled') else 'OFF'}")
     print(f"  score:        {(sb.get('music') or (spec.get('music') or {}).get('score') or '')}")
+    print("  score arch:   one continuous uncut slice through the Turn and lip-sync (no silence dip)")
+    print(f"  b-roll:       {sb.get('broll') or 'kinetic: walk-in / sit / atmospheric cutaways; no bystander limbs'}")
     print("  pauses:")
     for p in sb.get("pauses") or []:
         print(f"    after {p.get('after')}: {p.get('seconds')}s — {p.get('why')}")

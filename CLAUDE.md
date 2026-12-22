@@ -30,7 +30,7 @@ The person you work for is "the creator". They (or their engineer assistant, see
   "awaiting review". No uploads, posts, drafts or scheduling from this repo.
 - **Music: none by default** (`"music": null`); creators usually add a trending sound in the app. SFX and music must be
   original, royalty-free or generated (e.g. ElevenLabs) and licensed for the creator's use.
-  Cinema Voiceover B-Roll sets music ON or OFF on the storyboard; if ON, follow the 3-act score in the spec.
+  Cinema Voiceover B-Roll sets music ON or OFF on the storyboard; if ON, use one continuous uncut score slice (no mid-reel silence dip or score splice).
 - **Logos:** only files the creator supplies in `public/logos/` and is allowed to use; never recolor or stretch them.
 - Don't name customers, clients or private people on screen unless the creator OKs it.
 - Long podcasts: pitch moments (timestamps + why) and WAIT for the creator's pick before rendering.
@@ -143,7 +143,8 @@ Recipe and rules: `style/profiles/text-thread.md`.
 ## Cinema Voiceover B-Roll reels
 15-25 s, 9:16 voiceover over cinema B-roll. Storyboard first, then wait for approval.
 Standing payoff: **v6 Lip-Sync Reveal** (0.50 s dissolve into 1:1 climax lip-sync, behind-head hero,
-0.80 s gaze, texture loop). `python helpers/cinema_vo.py storyboard --spec cinema/<name>.json`
+0.80 s gaze, texture loop). Score is one continuous uncut slice. Kinetic B-roll, far-background
+bokeh, full-res behind-head matte. `python helpers/cinema_vo.py storyboard --spec cinema/<name>.json`
 (stops until approved), then `python helpers/cinema_vo.py all --spec cinema/<name>.json`.
 Recipe, QC checklist, and grading notes: `style/cinema-voiceover-broll.md`.
 Skill: `.claude/skills/cinema-voiceover-broll/SKILL.md`.

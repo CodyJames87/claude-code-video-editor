@@ -15,7 +15,7 @@ loudness gate; QA gate before delivery; nothing gets posted by the editor).
 - Two or more people (podcast, interview, studio), or plain lower-third talking clips -> `podcast`
 - Mostly motion, little talking (sports, events, montage) -> `action`
 - A recreated text-message conversation (no footage) -> `text-thread`
-- A 15-25 s voiceover over cinema B-roll (texture cold open, 3-act score) -> `cinema-voiceover-broll`
+- A 15-25 s voiceover over cinema B-roll (texture cold open, continuous score) -> `cinema-voiceover-broll`
 - No profile named: ask which one, or default to `talking-head-motion` for a single speaker.
 
 ## Profiles

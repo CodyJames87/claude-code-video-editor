@@ -124,21 +124,14 @@ def synth_fire_bed(n: int, sr: int = SR, seed: int = 7) -> np.ndarray:
 
 
 def synth_three_act_score(n: int, sr: int = SR, reveal_s: float = 12.5, seed: int = 3) -> np.ndarray:
-    """Original sparse-to-lush pad used when no music file is supplied."""
-    rng = np.random.default_rng(seed)
-    t = np.arange(n) / sr
-    # Act 1: quiet fifths. Act 2: add octave + slow pulse.
-    a1 = 0.045 * np.sin(2 * np.pi * 110.0 * t) + 0.030 * np.sin(2 * np.pi * 164.8 * t)
-    a2 = (
-        0.070 * np.sin(2 * np.pi * 110.0 * t)
-        + 0.050 * np.sin(2 * np.pi * 164.8 * t)
-        + 0.040 * np.sin(2 * np.pi * 220.0 * t)
-        + 0.018 * np.sin(2 * np.pi * 329.6 * t)
-    )
-    swell = 0.5 - 0.5 * np.cos(np.pi * np.clip((t - reveal_s) / 0.70, 0.0, 1.0))
-    mono = a1 * (1.0 - swell) + a2 * swell
-    # Tiny stereo offset so width processing has something to open.
-    left = mono + 0.008 * np.sin(2 * np.pi * 0.07 * t)
-    right = mono + 0.008 * np.sin(2 * np.pi * 0.07 * t + 1.2)
-    noise = fft_bandpass(rng.standard_normal((n, 2)), sr, 200.0, 1200.0) * 0.01
-    return np.stack([left, right], axis=1) + noise
+    """Continuous cinema score used when no music file is supplied.
+
+    Kept under the historical name so existing mix callers stay valid. The bed
+    is one uncut Interstellar-style slice: piano ticks, drone, swelling strings
+    and organ, crescendo through the climax, 1.0 s fade at the loop. No silence
+    dip on the flash / Turn.
+    """
+    from .score import synth_continuous_cinema_score
+
+    climax_s = min(max(reveal_s + 4.0, n / sr * 0.82), max(0.6, n / sr - 0.4))
+    return synth_continuous_cinema_score(n, sr, climax_s=climax_s, seed=seed)

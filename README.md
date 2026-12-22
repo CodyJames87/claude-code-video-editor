@@ -142,7 +142,7 @@ The editor does the cutting; the engineer does the thinking and the checking. Tw
 | Statement Card, Process Flow, Comparison Card, Full-Screen List, Pill List | Simple text cards |
 | Zoom To Detail, Spotlight, B-Roll Speed Ramp | One "extra" per reel for a real detail |
 | Text Thread | iMessage-style animated recreation of a real text conversation |
-| Cinema Voiceover B-Roll | 15-25 s 9:16 VO reel: texture cold open, cinema type, 3-act score, v6 lip-sync reveal, seamless loop |
+| Cinema Voiceover B-Roll | 15-25 s 9:16 VO reel: texture cold open, cinema type, continuous score, v6 lip-sync reveal, seamless loop |
 | Audio Cleanup, Whoosh / Pop SFX | Clean, -14 LUFS voice; subtle synthesized whoosh / pop (royalty-free) |
 
 **Tools** (`style/tools.md`): **QA Gate** (black / freeze / flash / loudness / clipping / cut seams / text-on-face check,

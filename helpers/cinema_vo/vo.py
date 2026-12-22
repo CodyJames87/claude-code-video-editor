@@ -30,15 +30,23 @@ if HELPERS not in sys.path:
     sys.path.insert(0, HELPERS)
 import ffutil as fu  # noqa: E402
 
+# Natural, un-robotic cinema vocal chain. No noise gate, no silenceremove,
+# no aggressive denoise: phrase endings stay human, gaps keep room tone.
 VOCAL_EQ = (
     "highpass=f=68:poles=2,"
-    "equalizer=f=140:t=o:w=1.1:g=4.0,"
-    "equalizer=f=310:t=o:w=1.0:g=-1.5,"
-    "equalizer=f=3200:t=o:w=1.4:g=-2.0,"
-    "equalizer=f=6500:t=o:w=2.0:g=-1.0,"
-    "deesser=i=0.25:m=0.5:f=0.5,"
-    "acompressor=threshold=-26dB:ratio=2.5:attack=12:release=180:makeup=3dB"
+    "equalizer=f=140:t=o:w=1.1:g=3.2,"
+    "equalizer=f=310:t=o:w=1.0:g=-1.2,"
+    "equalizer=f=3200:t=o:w=1.4:g=-1.4,"
+    "equalizer=f=6500:t=o:w=2.0:g=-0.6,"
+    "deesser=i=0.18:m=0.4:f=0.5,"
+    "acompressor=threshold=-24dB:ratio=2.0:attack=18:release=220:makeup=2dB"
 )
+FORBIDDEN_VOCAL_FILTERS = ("agate", "gate", "silenceremove", "afftdn", "anlmdn")
+
+
+def vocal_chain_is_natural(chain: str = VOCAL_EQ) -> bool:
+    blob = chain.lower()
+    return not any(tok in blob for tok in FORBIDDEN_VOCAL_FILTERS)
 
 
 def rms_win(mono: np.ndarray, t_sec: float, sr: int, win_ms: float = 15.0) -> float:
@@ -179,7 +187,12 @@ def splice_voiceover(spec: dict[str, Any], out_dir: str) -> dict[str, Any]:
     n_tot = int(round(total_s * sr))
 
     room = extract_room_tone(audio, sr, vo_spec.get("roomTone"))
-    bg_room = loop_room(room, n_tot) * float(vo_spec.get("roomGain", 0.85))
+    # Same-recording room tone, never digital silence, under every cut pause.
+    room_gain = float(vo_spec.get("roomGain", 0.85))
+    bg_room = loop_room(room, n_tot) * room_gain
+    if rms(bg_room) < 1e-5:
+        rng = np.random.default_rng(21)
+        bg_room = rng.normal(0.0, 0.0018, (n_tot, 2))
 
     ir_full = synth_room_ir(sr, dur=float(vo_spec.get("roomIrSec", 0.55)))
     ir_tail_s = float(np.clip(vo_spec.get("tailIrSec", 0.34), 0.30, 0.40))
@@ -278,6 +291,9 @@ def splice_voiceover(spec: dict[str, Any], out_dir: str) -> dict[str, Any]:
         "gaps": gaps[: max(0, len(pieces) - 1)],
         "tailReports": reports,
         "warmPath": warm_path,
+        "roomTone": True,
+        "vocalPreset": "natural",
+        "noiseGate": False,
     }
     with open(marks_path, "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2)
