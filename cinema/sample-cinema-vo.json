@@ -1,0 +1,182 @@
+{
+  "name": "sample-cinema-vo",
+  "profile": "cinema-voiceover-broll",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "storyboard": {
+    "approved": false,
+    "hook": "if the work stops tomorrow",
+    "quotesSomeone": true,
+    "attribution": "A FOUNDER SAID...",
+    "truth": "Starting over is a skill you can repeat.",
+    "acts": {
+      "act1": "Vulnerable setup. Pure texture cold open, then the subject. Editorial serif.",
+      "cut": "Macro texture flash plus a 0.45-0.60 s music silence.",
+      "act2": "Conviction. Condensed display type. Full 9:16 reveal and a behind-shoulder hero line."
+    },
+    "pauses": [
+      { "after": "hook", "seconds": 1.25, "why": "heartbeat breath after the hook" },
+      { "after": "turn", "seconds": 0.55, "why": "land the decision before Act 2" }
+    ],
+    "music": "Act 1 sparse and narrow; dead silence on the flash; Act 2 lush swell as the letterbox opens."
+  },
+  "voiceover": {
+    "src": "public/media/cinema/vo.wav",
+    "leadSec": 0.55,
+    "tailSec": 2.6,
+    "phrases": [
+      { "id": "attr", "text": "a founder said this", "start": 0.40, "end": 1.60, "endMax": 1.74, "fadeMs": 110 },
+      { "id": "hook", "text": "if the work stops tomorrow", "start": 2.10, "end": 3.40, "endMax": 3.54, "fadeMs": 120 },
+      { "id": "setup", "text": "take a day", "start": 4.80, "end": 5.70, "endMax": 5.84, "fadeMs": 110 },
+      { "id": "turn", "text": "then start over", "start": 6.40, "end": 7.50, "endMax": 7.64, "fadeMs": 120 },
+      { "id": "skills", "text": "built the skills", "start": 8.20, "end": 9.20, "endMax": 9.34, "fadeMs": 110 },
+      { "id": "land", "text": "we could do it again", "start": 10.00, "end": 11.30, "endMax": 11.46, "fadeMs": 110 }
+    ],
+    "gaps": [0.42, 1.25, 0.55, 0.85, 0.58],
+    "roomTone": { "start": 0.05, "end": 0.30 }
+  },
+  "music": {
+    "enabled": true,
+    "src": "public/media/cinema/score.wav",
+    "score": "User-supplied or generated 3-act score. Leave src empty to synthesize an original pad."
+  },
+  "ambience": {
+    "enabled": true,
+    "src": "public/media/cinema/ambience.wav",
+    "kind": "fire"
+  },
+  "sfx": {
+    "heartbeat": true,
+    "whoosh": true,
+    "boom": true
+  },
+  "timeline": {
+    "letterboxPx": 185,
+    "coldOpenEnd": 5.0,
+    "dropStart": 11.95,
+    "flashStart": 12.13,
+    "reveal": 12.50,
+    "letterboxOpenEnd": 12.90,
+    "heroStart": 16.80,
+    "gazeHoldStart": 18.40,
+    "loopStart": 19.20,
+    "letterboxReturnSec": 0.93
+  },
+  "shots": [
+    {
+      "id": "cold",
+      "kind": "texture",
+      "src": "public/media/cinema/texture.mp4",
+      "start": 0.0,
+      "end": 5.0,
+      "dissolve": { "toShot": "seated", "start": 4.2 }
+    },
+    {
+      "id": "seated",
+      "kind": "subject",
+      "src": "public/media/cinema/seated.mp4",
+      "start": 5.0,
+      "end": 12.13,
+      "srcStart": 0.0,
+      "matte": true
+    },
+    {
+      "id": "flash",
+      "kind": "flash",
+      "src": "public/media/cinema/flash.mp4",
+      "start": 12.13,
+      "end": 12.50
+    },
+    {
+      "id": "hero",
+      "kind": "hero",
+      "src": "public/media/cinema/hero.mp4",
+      "start": 12.50,
+      "end": 21.00,
+      "srcStart": 0.0,
+      "matte": true
+    }
+  ],
+  "cards": [
+    {
+      "id": "attr",
+      "role": "attribution",
+      "style": "serif-sc",
+      "lines": [{ "text": "A FOUNDER SAID...", "color": "warm" }],
+      "start": 0.50,
+      "end": 2.42,
+      "cx": 540,
+      "cy": 440,
+      "size": 48,
+      "tracking": 9,
+      "maxw": 840
+    },
+    {
+      "id": "hook",
+      "style": "serif-italic",
+      "lines": [
+        { "text": "if the work stops", "color": "warm" },
+        { "text": "tomorrow...", "color": "ember" }
+      ],
+      "start": 2.50,
+      "end": 4.95,
+      "cx": 540,
+      "cy": 620,
+      "size": 82,
+      "tracking": 3,
+      "lhMult": 1.12,
+      "maxw": 880
+    },
+    {
+      "id": "setup",
+      "style": "serif-bold-italic",
+      "lines": [{ "text": "take a day.", "color": "warm" }],
+      "start": 5.20,
+      "end": 6.85,
+      "cx": 795,
+      "cy": 430,
+      "size": 72,
+      "tracking": 2,
+      "maxw": 460
+    },
+    {
+      "id": "spine",
+      "style": "display",
+      "lines": [
+        { "text": "START", "color": "white" },
+        { "text": "OVER.", "color": "accent" }
+      ],
+      "start": 10.88,
+      "end": 12.06,
+      "cx": 795,
+      "cy": 430,
+      "size": 116,
+      "tracking": 3,
+      "maxw": 440
+    },
+    {
+      "id": "skills",
+      "style": "display",
+      "lines": [
+        { "text": "BUILT THE", "color": "white" },
+        { "text": "SKILLS.", "color": "white" }
+      ],
+      "start": 14.12,
+      "end": 16.50,
+      "cx": 795,
+      "cy": 420,
+      "size": 114,
+      "tracking": 2,
+      "maxw": 440
+    }
+  ],
+  "hero": {
+    "sub": { "text": "WE COULD", "style": "display", "size": 74, "cx": 775, "cy": 190, "maxw": 520, "tracking": 7, "softDof": 0.4 },
+    "title": { "lines": ["DO IT", "AGAIN."], "style": "display", "size": 172, "cx": 795, "cy": 420, "maxw": 490, "tracking": 2, "lhMult": 0.90, "softDof": 0.8, "fireGlow": true }
+  },
+  "matte": { "backend": "auto", "stride": 2 },
+  "look": { "bokeh": true, "halation": true, "embers": true, "handheld": true, "emberCount": 28 },
+  "loudness": { "integratedLufs": -14.2 },
+  "output": { "dir": "out/sample-cinema-vo" }
+}

@@ -49,6 +49,18 @@ Contact name "[first name]", handle @[your handle]. Grey = them, blue = me. Use 
 One accent underline on "[money phrase]" only. Default soft tones, no music. Give me the final and a cover frame.
 ```
 
+## Cinema voiceover B-roll reel
+```
+Here is a cinema voiceover B-roll reel. Profile: cinema-voiceover-broll.
+Read style/cinema-voiceover-broll.md and .claude/skills/cinema-voiceover-broll/SKILL.md.
+Voiceover: public/media/[vo].wav
+Texture / subject plates: public/media/[texture].mp4, public/media/[subject].mp4
+Hook (verbatim): "[hook line]"
+Quoting someone? Attribution: "[credit line]"
+Music: ON or OFF. If ON, the 3-act score is: [sparse Act 1 / silence on the flash / lush Act 2].
+Write cinema/[name].json, print the storyboard gate, and WAIT for my approval before you splice or render.
+```
+
 ## "Edit it like this reel"
 ```
 Here's a reference reel file: [path]. Run the Style Breakdown (style/style-breakdown.md). Tell me what it does in our
