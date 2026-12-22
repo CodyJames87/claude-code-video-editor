@@ -87,6 +87,10 @@ During Act 2, after building on kinetic atmospheric B-roll:
    speaking climax frames (cached masks for fast re-renders) and composite the wide hero punchline
    cleanly **behind the crown of the speaker's head**, with subtle warm firelight under-glow on the
    lower edge of the letters. Sign-verify vertical placement so the title sits above the face.
+   Composite the title and head matte on the bokeh plate first, then apply halation, handheld, and
+   embers to that unified frame. Lock the title's vertical lift once for the hero window so it stays
+   in world space while the speaker nods. Drive the firelight glow from the clip's real lower-right
+   flame luminance, and temporally smooth the full-res mattes so hair edges stay stable.
 5. After the final spoken word, hold a clean **~0.80 s** gentle slow-mo post-line gaze, trimming
    cleanly before any trailing filler such as `you know`. Then swell the opening slow-mo
    atmospheric texture back across the frame with returning cinema bars to loop into Frame 1.
