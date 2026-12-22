@@ -106,6 +106,9 @@ def validate_spec(spec: dict[str, Any], *, require_media: bool = True, smoke: bo
             token = re.sub(r"[^a-z0-9 ]", "", text.lower()).split()
             if token and not any(tok in spoken for tok in token if len(tok) > 3):
                 errs.append(f"card {c.get('id')} words must match the voiceover (got {text!r})")
+
+    from .lipsync import validate_lipsync_reveal
+    errs.extend(validate_lipsync_reveal(spec, require_media=require_media))
     return errs
 
 
@@ -123,6 +126,19 @@ def storyboard_gate(spec: dict[str, Any], *, allow_unapproved: bool = False) -> 
     print("  pauses:")
     for p in sb.get("pauses") or []:
         print(f"    after {p.get('after')}: {p.get('seconds')}s — {p.get('why')}")
+    from .lipsync import lipsync_enabled, lock_from_spec
+    if lipsync_enabled(spec):
+        lock = lock_from_spec(spec)
+        print("  payoff:       v6 Lip-Sync Reveal")
+        if lock is not None:
+            print(
+                f"    dissolve {lock.dissolve_dur_s:.2f}s @ {lock.dissolve_start_s:.2f}s  "
+                f"lip-sync {lock.climax_vo_start_s:.2f}-{lock.climax_vo_end_s:.2f}s  "
+                f"hold {lock.post_hold_s:.2f}s  source {lock.source_start_s:.2f}-{lock.source_end_s:.2f}s  "
+                f"drift {lock.drift_frames:.0f}f"
+            )
+    else:
+        print("  payoff:       lipsync_reveal OFF")
     approved = bool(sb.get("approved"))
     print(f"  approved:     {approved}")
     if not approved and not allow_unapproved:
@@ -146,4 +162,7 @@ def bind_paths(spec: dict[str, Any]) -> dict[str, Any]:
     for shot in spec.get("shots") or []:
         if shot.get("src"):
             shot["src"] = resolve_path(spec, shot["src"])
+    reveal = spec.get("lipsync_reveal")
+    if isinstance(reveal, dict) and reveal.get("src"):
+        reveal["src"] = resolve_path(spec, reveal["src"])
     return spec

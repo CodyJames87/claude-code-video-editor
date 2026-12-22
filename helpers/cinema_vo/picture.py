@@ -9,6 +9,12 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
+from .lipsync import (
+    lipsync_config,
+    lipsync_enabled,
+    lock_from_spec,
+    source_time_at_timeline,
+)
 from .matte import build_shot_mattes, load_masks, synthetic_person_mask
 
 try:
@@ -196,6 +202,12 @@ def render_picture(spec: dict[str, Any], work_dir: str, out_mp4: str, max_frames
     if not shots:
         raise SystemExit("spec.shots is empty")
 
+    lock_preview = lock_from_spec(spec) if lipsync_enabled(spec) else None
+    if lock_preview is not None:
+        from .lipsync import ensure_lipsync_shot
+        ensure_lipsync_shot(spec, lock_preview)
+        shots = spec.get("shots") or []
+
     # Decode each shot once.
     decoded: dict[str, list[np.ndarray]] = {}
     masks: dict[str, np.ndarray] = {}
@@ -206,12 +218,15 @@ def render_picture(spec: dict[str, Any], work_dir: str, out_mp4: str, max_frames
         count = max(1, int(round((float(shot["end"]) - float(shot["start"])) * fps)))
         src_start = float(shot.get("srcStart", 0.0))
         decoded[sid] = decode_frames(src, w, h, fps, src_start, count)
-        if shot.get("matte") or shot.get("kind") in ("subject", "hero"):
+        if shot.get("matte") or shot.get("kind") in ("subject", "hero", "lipsync"):
             mask_path = os.path.join(work_dir, f"mask_{sid}.npy")
+            stride = int((spec.get("matte") or {}).get("stride", 2))
+            if shot.get("kind") == "lipsync":
+                stride = int(((spec.get("lipsync_reveal") or {}).get("matte") or {}).get("stride", 1))
             if os.path.exists(mask_path):
                 masks[sid] = load_masks(mask_path)
             else:
-                masks[sid] = build_shot_mattes(decoded[sid], backend, mask_path, stride=int((spec.get("matte") or {}).get("stride", 2)))
+                masks[sid] = build_shot_mattes(decoded[sid], backend, mask_path, stride=stride)
 
     texture_id = next((s["id"] for s in shots if s.get("kind") == "texture"), shots[0]["id"])
     texture_frames = decoded[texture_id]
@@ -257,6 +272,15 @@ def render_picture(spec: dict[str, Any], work_dir: str, out_mp4: str, max_frames
     hero_start = float(tl.get("heroStart", duration * 0.82))
     loop_start = float(tl.get("loopStart", max(0.0, duration - 1.80)))
     gaze_hold = float(tl.get("gazeHoldStart", max(0.0, loop_start - 0.80)))
+    lock = lock_from_spec(spec) if lipsync_enabled(spec) else None
+    reveal_cfg = lipsync_config(spec) if lock is not None else {}
+    slow_mo = float(reveal_cfg.get("slowMoHold", 0.75))
+    lipsync_shot = next((s for s in shots if s.get("kind") == "lipsync"), None)
+    if lock is not None:
+        hero_start = min(hero_start, lock.climax_vo_start_s)
+        gaze_hold = lock.climax_vo_end_s
+        loop_start = max(loop_start, lock.hold_end_s)
+        spec["_duration"] = duration
 
     first_frame = None
     last_frame = None
@@ -273,23 +297,47 @@ def render_picture(spec: dict[str, Any], work_dir: str, out_mp4: str, max_frames
             flare = 0.25
         elif kind == "flash":
             flare = 0.85
-        elif kind == "hero":
+        elif kind in ("hero", "lipsync"):
             flare = 0.18
 
         fr = raw
-        if do_bokeh and shot["id"] in masks and kind in ("subject", "hero"):
+        if do_bokeh and shot["id"] in masks and kind in ("subject", "hero", "lipsync"):
             mk = masks[shot["id"]][min(idx, len(masks[shot["id"]]) - 1)]
             fr = apply_bokeh(fr, mk)
         if do_halation:
             lum = float(raw.mean())
-            if kind == "hero":
+            if kind in ("hero", "lipsync"):
                 flare = 0.18 + 0.18 * min(1.0, max(0.0, (lum - 40.0) / 80.0))
             fr = apply_halation(fr, flare_strength=flare)
-        if do_handheld and kind in ("subject", "hero"):
+        if do_handheld and kind in ("subject", "hero", "lipsync"):
             fr = apply_handheld(fr, t)
         if do_embers and kind != "flash":
-            intensity = 0.90 if kind == "texture" else (1.10 if kind == "hero" else 0.85)
+            intensity = 0.90 if kind == "texture" else (1.10 if kind in ("hero", "lipsync") else 0.85)
             fr = embers.apply(fr, t, intensity=intensity)
+
+        # v6: 0.50 s cross-dissolve from silent Act 2 B-roll into 1:1 lip-sync.
+        if lock is not None and lipsync_shot is not None and lock.dissolve_start_s <= t < lock.hold_end_s:
+            src_t = source_time_at_timeline(lock, t, slow_mo_hold=slow_mo)
+            ls_local = src_t - float(lipsync_shot.get("srcStart", lock.source_start_s))
+            ls_idx = min(len(decoded[lipsync_shot["id"]]) - 1, max(0, int(round(ls_local * fps))))
+            ls_raw = decoded[lipsync_shot["id"]][ls_idx].astype(np.float32)
+            ls_fr = ls_raw
+            if do_bokeh and lipsync_shot["id"] in masks:
+                ls_fr = apply_bokeh(ls_fr, masks[lipsync_shot["id"]][min(ls_idx, len(masks[lipsync_shot["id"]]) - 1)])
+            if do_halation:
+                ls_fr = apply_halation(ls_fr, 0.18)
+            if do_handheld:
+                ls_fr = apply_handheld(ls_fr, t)
+            if do_embers:
+                ls_fr = embers.apply(ls_fr, t, intensity=1.10)
+            if t < lock.climax_vo_start_s:
+                a = ease((t - lock.dissolve_start_s) / max(1e-6, lock.dissolve_dur_s))
+                fr = fr * (1.0 - a) + ls_fr * a
+            else:
+                fr = ls_fr
+            shot = lipsync_shot
+            idx = ls_idx
+            kind = "lipsync"
 
         # Cold-open dissolve from texture into the next subject shot.
         dissolve = shot.get("dissolve") or {}
@@ -333,14 +381,23 @@ def render_picture(spec: dict[str, Any], work_dir: str, out_mp4: str, max_frames
             ov = hero_title.copy()
             ov[..., :3] = np.clip(ov[..., :3] * flicker, 0, 255)
             fr = overlay_rgba(fr, ov, a_hero, dy_h)
-            # Put the subject back on top of the type (behind-the-shoulder).
-            hero_shot = next((s for s in shots if s.get("kind") == "hero"), shot)
+            # Put the subject back on top of the type (behind-head crown on v6, else shoulder).
+            hero_shot = lipsync_shot if (lock is not None and lipsync_shot is not None) else next(
+                (s for s in shots if s.get("kind") == "hero"), shot
+            )
             if hero_shot["id"] in masks:
-                h_local = t - float(hero_shot["start"])
-                h_idx = min(len(decoded[hero_shot["id"]]) - 1, max(0, int(round(h_local * fps))))
+                if lock is not None and lipsync_shot is not None:
+                    src_t = source_time_at_timeline(lock, t, slow_mo_hold=slow_mo)
+                    h_local = src_t - float(hero_shot.get("srcStart", lock.source_start_s))
+                    h_idx = min(len(decoded[hero_shot["id"]]) - 1, max(0, int(round(h_local * fps))))
+                else:
+                    h_local = t - float(hero_shot["start"])
+                    h_idx = min(len(decoded[hero_shot["id"]]) - 1, max(0, int(round(h_local * fps))))
                 hm = masks[hero_shot["id"]][min(h_idx, len(masks[hero_shot["id"]]) - 1)]
                 m_u8 = cv2.resize(hm.astype(np.uint8), (w, h), interpolation=cv2.INTER_CUBIC)
-                m_u8 = cv2.dilate(m_u8, np.ones((9, 9), np.uint8), iterations=1)
+                # Tighter dilate on the v6 head matte so hair edges stay sharp (no halo).
+                k = 3 if lock is not None else 9
+                m_u8 = cv2.dilate(m_u8, np.ones((k, k), np.uint8), iterations=1)
                 m_hi = np.clip(m_u8.astype(np.float32) / 255.0, 0.0, 1.0)[..., None]
                 subject = decoded[hero_shot["id"]][h_idx].astype(np.float32)
                 if do_handheld:

@@ -13,7 +13,7 @@
     "acts": {
       "act1": "Vulnerable setup. Pure texture cold open, then the subject. Editorial serif.",
       "cut": "Macro texture flash plus a 0.45-0.60 s music silence.",
-      "act2": "Conviction. Condensed display type. Full 9:16 reveal and a behind-shoulder hero line."
+      "act2": "Conviction. Silent atmospheric B-roll, then a 0.50 s dissolve into 1:1 lip-sync of the climax line. Behind-head hero title."
     },
     "pauses": [
       { "after": "hook", "seconds": 1.25, "why": "heartbeat breath after the hook" },
@@ -59,8 +59,8 @@
     "reveal": 12.50,
     "letterboxOpenEnd": 12.90,
     "heroStart": 16.80,
-    "gazeHoldStart": 18.40,
-    "loopStart": 19.20,
+    "gazeHoldStart": 18.10,
+    "loopStart": 18.90,
     "letterboxReturnSec": 0.93
   },
   "shots": [
@@ -93,8 +93,18 @@
       "kind": "hero",
       "src": "public/media/cinema/hero.mp4",
       "start": 12.50,
-      "end": 21.00,
+      "end": 16.80,
       "srcStart": 0.0,
+      "matte": true,
+      "dissolve": { "toShot": "lipsync", "start": 16.30 }
+    },
+    {
+      "id": "lipsync",
+      "kind": "lipsync",
+      "src": "public/media/cinema/climax-lipsync.mp4",
+      "start": 16.30,
+      "end": 18.90,
+      "srcStart": 0.70,
       "matte": true
     }
   ],
@@ -172,8 +182,31 @@
     }
   ],
   "hero": {
-    "sub": { "text": "WE COULD", "style": "display", "size": 74, "cx": 775, "cy": 190, "maxw": 520, "tracking": 7, "softDof": 0.4 },
-    "title": { "lines": ["DO IT", "AGAIN."], "style": "display", "size": 172, "cx": 795, "cy": 420, "maxw": 490, "tracking": 2, "lhMult": 0.90, "softDof": 0.8, "fireGlow": true }
+    "sub": { "text": "WE COULD", "style": "display", "size": 74, "cx": 540, "cy": 168, "maxw": 720, "tracking": 7, "softDof": 0.4 },
+    "title": { "lines": ["DO IT", "AGAIN."], "style": "display", "size": 172, "cx": 540, "cy": 268, "maxw": 860, "tracking": 2, "lhMult": 0.90, "softDof": 0.8, "fireGlow": true, "placement": "behind-head" }
+  },
+  "lipsync_reveal": {
+    "enabled": true,
+    "standard": "v6",
+    "src": "public/media/cinema/climax-lipsync.mp4",
+    "rawClipStart": 0.00,
+    "rawClipEnd": 8.00,
+    "sourceSpeechStart": 1.20,
+    "climaxVoStart": 16.80,
+    "climaxVoEnd": 18.10,
+    "dissolveDurS": 0.50,
+    "postHoldS": 0.80,
+    "sourceStart": 0.70,
+    "sourceEnd": 3.30,
+    "continuous": true,
+    "cuts": [],
+    "matchLook": true,
+    "matchVocalChain": true,
+    "heroPlacement": "behind-head",
+    "fireGlow": true,
+    "trimFiller": ["you know"],
+    "slowMoHold": 0.75,
+    "matte": { "backend": "rembg", "stride": 1 }
   },
   "matte": { "backend": "auto", "stride": 2 },
   "look": { "bokeh": true, "halation": true, "embers": true, "handheld": true, "emberCount": 28 },

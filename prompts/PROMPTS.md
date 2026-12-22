@@ -58,7 +58,7 @@ Texture / subject plates: public/media/[texture].mp4, public/media/[subject].mp4
 Hook (verbatim): "[hook line]"
 Quoting someone? Attribution: "[credit line]"
 Music: ON or OFF. If ON, the 3-act score is: [sparse Act 1 / silence on the flash / lush Act 2].
-Write cinema/[name].json, print the storyboard gate, and WAIT for my approval before you splice or render.
+Use the v6 Lip-Sync Reveal payoff (0.50 s dissolve into 1:1 climax lip-sync). Write cinema/[name].json, print the storyboard gate, and WAIT for my approval before you splice or render.
 ```
 
 ## "Edit it like this reel"

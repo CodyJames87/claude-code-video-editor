@@ -11,6 +11,38 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cinema_vo.__main__ import main
+from cinema_vo.lipsync import (  # noqa: E402  re-export v6 helpers for `helpers/cinema_vo.py`
+    LipSyncLock,
+    apply_lipsync_vocal_chain,
+    compute_lipsync_lock,
+    head_matte_crop,
+    head_matte_crop_check,
+    lipsync_config,
+    lipsync_qc_labels,
+    lipsync_qc_times,
+    lock_from_spec,
+    source_time_at_timeline,
+    validate_lipsync_reveal,
+    validate_preroll,
+    verify_zero_drift,
+)
+
+__all__ = [
+    "LipSyncLock",
+    "apply_lipsync_vocal_chain",
+    "compute_lipsync_lock",
+    "head_matte_crop",
+    "head_matte_crop_check",
+    "lipsync_config",
+    "lipsync_qc_labels",
+    "lipsync_qc_times",
+    "lock_from_spec",
+    "main",
+    "source_time_at_timeline",
+    "validate_lipsync_reveal",
+    "validate_preroll",
+    "verify_zero_drift",
+]
 
 if __name__ == "__main__":
     main()
