@@ -95,15 +95,25 @@ def default_times(duration: float, spec: dict[str, Any]) -> list[float]:
 
 
 def run_qc(spec: dict[str, Any], work_dir: str, video: str, transcribe: bool = False) -> dict[str, Any]:
+    from .lipsync import (
+        head_matte_crop_check,
+        lipsync_enabled,
+        lipsync_qc_labels,
+        lipsync_qc_times,
+        lock_from_spec,
+    )
+    from .matte import matte_frame
+
     with open(os.path.join(work_dir, "vo_marks.json"), encoding="utf-8") as f:
         marks = json.load(f)
     duration = float(marks["total"])
     probed = _probe_duration(video)
     if probed > 0.2:
         duration = min(duration, probed)
-    times = default_times(duration, spec)
+    use_v6 = lipsync_enabled(spec)
+    times = lipsync_qc_times(duration, spec) if use_v6 else default_times(duration, spec)
     strip = os.path.join(work_dir, "qc_strip.jpg")
-    labels = [
+    labels = lipsync_qc_labels() if use_v6 else [
         "F1 texture",
         "cold open",
         "subject in",
@@ -147,6 +157,37 @@ def run_qc(spec: dict[str, Any], work_dir: str, video: str, transcribe: bool = F
         with open(mp, encoding="utf-8") as f:
             mix_rep = json.load(f)
 
+    lock = lock_from_spec(spec) if use_v6 else None
+    lock_ok = True if not use_v6 else bool(lock and lock.zero_drift)
+    matte_report: dict[str, Any] | None = None
+    matte_ok = True
+    crop_path = os.path.join(work_dir, "head_matte_crop.jpg")
+    if use_v6 and lock is not None:
+        title_t = times[5] if len(times) > 5 else lock.climax_vo_start_s
+        frame_path = os.path.join(work_dir, "_qc_head_frame.jpg")
+        _grab_frame(video, title_t, frame_path)
+        frame = np.asarray(Image.open(frame_path).convert("RGB"))
+        backend = ((spec.get("lipsync_reveal") or {}).get("matte") or {}).get("backend")
+        if not backend:
+            backend = (spec.get("matte") or {}).get("backend", "auto")
+        mask = matte_frame(frame, backend)
+        if spec.get("smoke") or str(backend).lower() == "synthetic":
+            mask = np.where(mask >= 128, 255, 0).astype(np.uint8)
+        title_rgba = None
+        title_bbox = None
+        title_png = os.path.join(work_dir, "text", "text_hero_title.png")
+        cards_json = os.path.join(work_dir, "text", "cards.json")
+        if os.path.exists(title_png):
+            title_rgba = np.asarray(Image.open(title_png).convert("RGBA"))
+        if os.path.exists(cards_json):
+            with open(cards_json, encoding="utf-8") as f:
+                cards_meta = json.load(f)
+            title_bbox = (cards_meta.get("hero_title") or {}).get("bbox")
+        matte_report = head_matte_crop_check(
+            frame, mask, title_rgba=title_rgba, title_bbox=title_bbox, save_crop=crop_path,
+        )
+        matte_ok = bool(matte_report.get("ok"))
+
     checks = {
         "loudness_gate": loud_ok,
         "format_lufs": format_lufs_ok,
@@ -155,6 +196,8 @@ def run_qc(spec: dict[str, Any], work_dir: str, video: str, transcribe: bool = F
         "valley_outs": valleys_ok,
         "safe_zones": safe_ok,
         "strip": os.path.exists(strip),
+        "lipsync_lock": lock_ok,
+        "head_matte_crop": matte_ok,
     }
     verdict = "PASS" if all(checks.values()) else "FAIL"
     # format_lufs is a WARN-level target; do not fail the repo gate solely on the tighter window
@@ -172,7 +215,16 @@ def run_qc(spec: dict[str, Any], work_dir: str, video: str, transcribe: bool = F
         "strip": strip,
         "times": times,
         "stt": stt,
-        "look": "OPEN the 8-frame strip. Frame 1 must be pure texture. Hero type behind the shoulder. Last frame matches Frame 1.",
+        "lipsync": None if lock is None else lock.as_dict(),
+        "headMatteCrop": matte_report,
+        "headMatteCropPath": crop_path if use_v6 else None,
+        "look": (
+            "OPEN the 8-frame strip AND the 1:1 head-matte crop. Frame 1 must be pure texture. "
+            "Include the 0.50s dissolve, live lip-sync, and behind-the-head hero title. "
+            "Hair edges razor-sharp, zero halo, title 100% legible. Last frame matches Frame 1."
+            if use_v6 else
+            "OPEN the 8-frame strip. Frame 1 must be pure texture. Hero type behind the shoulder. Last frame matches Frame 1."
+        ),
     }
     with open(os.path.join(work_dir, "qc_report.json"), "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)
@@ -184,9 +236,11 @@ def run_qc(spec: dict[str, Any], work_dir: str, video: str, transcribe: bool = F
         f"- Phrase tails smooth: {tails_ok}",
         f"- Valley outs <= -40 dB: {valleys_ok}",
         f"- Safe zones: {safe_ok} {unsafe}",
+        f"- Lip-sync lock: {lock_ok}",
+        f"- Head-matte crop: {matte_ok} `{crop_path if use_v6 else ''}`",
         f"- Strip: `{strip}`",
         "",
-        "LOOK at the strip before delivery. The gate never replaces watching the cut.",
+        "LOOK at the strip and the 1:1 head-matte crop before delivery. The gate never replaces watching the cut.",
     ]
     with open(os.path.join(work_dir, "qc_report.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(md) + "\n")

@@ -142,8 +142,9 @@ Recipe and rules: `style/profiles/text-thread.md`.
 
 ## Cinema Voiceover B-Roll reels
 15-25 s, 9:16 voiceover over cinema B-roll. Storyboard first, then wait for approval.
-`python helpers/cinema_vo.py storyboard --spec cinema/<name>.json` (stops until approved), then
-`python helpers/cinema_vo.py all --spec cinema/<name>.json`.
+Standing payoff: **v6 Lip-Sync Reveal** (0.50 s dissolve into 1:1 climax lip-sync, behind-head hero,
+0.80 s gaze, texture loop). `python helpers/cinema_vo.py storyboard --spec cinema/<name>.json`
+(stops until approved), then `python helpers/cinema_vo.py all --spec cinema/<name>.json`.
 Recipe, QC checklist, and grading notes: `style/cinema-voiceover-broll.md`.
 Skill: `.claude/skills/cinema-voiceover-broll/SKILL.md`.
 

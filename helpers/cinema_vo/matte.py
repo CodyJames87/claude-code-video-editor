@@ -22,7 +22,8 @@ def synthetic_person_mask(h: int, w: int, cx: float = 0.52, cy: float = 0.48) ->
     mask = np.zeros((h, w), np.uint8)
     cv2.ellipse(mask, (int(cx * w), int(cy * h)), (int(0.18 * w), int(0.28 * h)), 0, 0, 360, 255, -1)
     cv2.ellipse(mask, (int(cx * w), int(0.28 * h)), (int(0.10 * w), int(0.09 * h)), 0, 0, 360, 255, -1)
-    mask = cv2.GaussianBlur(mask, (21, 21), 0)
+    # Keep a short feather only; v6 head-matte QC wants sharp hair edges, not a halo.
+    mask = cv2.GaussianBlur(mask, (5, 5), 0)
     return mask
 
 

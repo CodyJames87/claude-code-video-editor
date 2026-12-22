@@ -105,7 +105,7 @@ def build_sample(out_dir: str, *, smoke: bool = True) -> str:
     rng = np.random.default_rng(11)
 
     tex_n = 90 if smoke else 150
-    sub_n = 80 if smoke else 160
+    sub_n = 120 if smoke else 180
     flash_n = 12
     texture = [_flame_frame(i / fps, w, h, rng) for i in range(tex_n)]
     subject = [_subject_frame(i / fps, w, h) for i in range(sub_n)]
@@ -134,6 +134,8 @@ def build_sample(out_dir: str, *, smoke: bool = True) -> str:
              "start": 3.20, "end": 3.55, "srcStart": 0.0},
             {"id": "hero", "kind": "hero", "src": os.path.join(media, "subject.mp4"),
              "start": 3.55, "end": 6.40, "srcStart": 0.4, "matte": True},
+            {"id": "lipsync", "kind": "lipsync", "src": os.path.join(media, "subject.mp4"),
+             "start": 3.66, "end": 5.84, "srcStart": 0.50, "matte": True},
         ]
         timeline = {
             "letterboxPx": 92,
@@ -142,9 +144,9 @@ def build_sample(out_dir: str, *, smoke: bool = True) -> str:
             "flashStart": 3.20,
             "reveal": 3.55,
             "letterboxOpenEnd": 3.95,
-            "heroStart": 4.70,
-            "gazeHoldStart": 5.40,
-            "loopStart": 5.70,
+            "heroStart": 4.16,
+            "gazeHoldStart": 5.04,
+            "loopStart": 5.84,
             "letterboxReturnSec": 0.45,
         }
         cards = [
@@ -162,8 +164,11 @@ def build_sample(out_dir: str, *, smoke: bool = True) -> str:
              "start": 3.60, "end": 4.55, "cx": w * 0.72, "cy": 230, "size": 58, "tracking": 2, "maxw": 240},
         ]
         hero = {
-            "sub": {"text": "WE COULD", "cx": w * 0.74, "cy": 175, "size": 26, "maxw": 180, "tracking": 3},
-            "title": {"lines": ["DO IT", "AGAIN."], "cx": w * 0.74, "cy": 255, "size": 52, "maxw": 180, "fireGlow": True},
+            "sub": {"text": "WE COULD", "cx": w * 0.50, "cy": 118, "size": 26, "maxw": 280, "tracking": 3},
+            "title": {
+                "lines": ["DO IT", "AGAIN."], "cx": w * 0.50, "cy": 168, "size": 52, "maxw": 320,
+                "fireGlow": True, "placement": "behind-head",
+            },
         }
         gaps = [0.55, 0.40, 0.50]
         lead, tail = 0.35, 1.10
@@ -187,7 +192,7 @@ def build_sample(out_dir: str, *, smoke: bool = True) -> str:
             "acts": {
                 "act1": "Vulnerable setup over slow texture, then the subject. Editorial serif.",
                 "cut": "Macro texture flash and a short music silence.",
-                "act2": "Conviction. Condensed display type. Full-frame reveal.",
+                "act2": "Conviction. Silent B-roll, then a 0.50 s dissolve into 1:1 lip-sync of the climax line. Behind-head hero title.",
             },
             "pauses": [
                 {"after": "hook", "seconds": 0.55, "why": "heartbeat breath"},
@@ -215,6 +220,29 @@ def build_sample(out_dir: str, *, smoke: bool = True) -> str:
         "shots": shots,
         "cards": cards,
         "hero": hero,
+        "lipsync_reveal": {
+            "enabled": True,
+            "standard": "v6",
+            "src": os.path.join(media, "subject.mp4"),
+            "rawClipStart": 0.0,
+            "rawClipEnd": 4.0,
+            "sourceSpeechStart": 1.00,
+            "climaxVoStart": 4.16,
+            "climaxVoEnd": 5.04,
+            "dissolveDurS": 0.50,
+            "postHoldS": 0.80,
+            "sourceStart": 0.50,
+            "sourceEnd": 2.68,
+            "continuous": True,
+            "cuts": [],
+            "matchLook": True,
+            "matchVocalChain": True,
+            "heroPlacement": "behind-head",
+            "fireGlow": True,
+            "trimFiller": ["you know"],
+            "slowMoHold": 0.75,
+            "matte": {"backend": "synthetic", "stride": 1},
+        },
         "matte": {"backend": "synthetic", "stride": 3},
         "look": {"bokeh": True, "halation": True, "embers": True, "handheld": True, "emberCount": 16},
         "loudness": {"integratedLufs": -14.2},

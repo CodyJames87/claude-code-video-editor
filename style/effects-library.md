@@ -21,7 +21,7 @@ per reel. Full rules: `CLAUDE.md`. Scales are relative to the wide base frame (1
 | Layout | Speaker-Tracking Cuts (opt-in) |
 | Talking-head motion | **Long Slow Push**, **Short Slow Push**, **Quick Punch** (= Instant Punch, talking-head), Karaoke Captions, Progress Bar (off unless asked), Solo Frame, Title Banner, Count-Up Card, Callout Chip (+ **Logo Chip** and **Keyword Chip** variants), Browser-Frame B-Roll, Split Frame, Takeover Frame (+ **Takeover CTA**), Hook Variations |
 | Text posts | Text Thread (animated iMessage-style reel, `style/profiles/text-thread.md`) |
-| Cinema VO B-roll | Texture Cold Open, Cinema Bokeh, 35mm Halation, Ember Drift, Letterbox Reveal, Editorial Serif, Condensed Display, Behind-Shoulder Hero, Texture Loop, Cinema VO Chain, 3-Act Score |
+| Cinema VO B-roll | Texture Cold Open, Cinema Bokeh, 35mm Halation, Ember Drift, Letterbox Reveal, Editorial Serif, Condensed Display, Behind-Head Hero, Lip-Sync Reveal, Texture Loop, Cinema VO Chain, 3-Act Score |
 | Audio | Audio Cleanup, Whoosh / Pop SFX |
 
 **Editor tools** (QA Gate, Review Page, Style Breakdown, EDL Remap, Footage Catalog, Crop Previews) are NOT effects:
@@ -392,8 +392,14 @@ These effects belong to profile `cinema-voiceover-broll` only. Settings and the 
 ### Condensed Display
 - **Looks like:** heavy condensed bold sans for Act 2 conviction lines. One accent word or idea.
 
-### Behind-Shoulder Hero
-- **Looks like:** giant display type behind the subject, depth-masked, slight DoF, warm under-light flicker.
+### Behind-Head Hero
+- **Looks like:** giant display type behind the crown of the speaker's head, depth-masked, slight DoF, warm firelight under-glow on the lower edge of the letters.
+- **Use:** v6 Lip-Sync Reveal payoff. Per-frame rembg head/shoulder matte.
+
+### Lip-Sync Reveal
+- **Looks like:** Act 2 silent B-roll, then a 0.50 s cross-dissolve into continuous 1:1 frame-locked lip-sync of the climax sentence. Same grade, bokeh, halation, handheld, and embers. After the last word, ~0.80 s slow-mo gaze, then the texture loop.
+- **Use:** standing default for every cinema VO reel unless `lipsync_reveal.enabled` is false.
+- **QC:** 8-frame strip includes the dissolve, live lip-sync, and behind-head title; plus a 1:1 head-matte crop (sharp hair, zero halo, title legible).
 
 ### Texture Loop
 - **Looks like:** a calm gaze hold, then the opening texture swells back and the bars return so the last frame meets frame 1.

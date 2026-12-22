@@ -13,6 +13,16 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "helpers"))
 
 from cinema_vo.audio_io import apply_stereo_width, curved_tail_fade, rms_db  # noqa: E402
+from cinema_vo.lipsync import (  # noqa: E402
+    compute_lipsync_lock,
+    head_matte_crop_check,
+    lipsync_qc_labels,
+    lipsync_qc_times,
+    lock_from_spec,
+    source_time_at_timeline,
+    validate_lipsync_reveal,
+    validate_preroll,
+)
 from cinema_vo.sfx import heartbeat_thump, sub_boom  # noqa: E402
 from cinema_vo.text import render_card, resolve_font  # noqa: E402
 from cinema_vo.vo import apply_phrase_fades, find_valley, verify_tail  # noqa: E402
@@ -110,10 +120,156 @@ class TestCinemaSmoke(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(out, "text", "text_hook.png")))
         self.assertTrue(os.path.exists(os.path.join(out, "sample-cinema-vo-shorts.mp4")))
         self.assertTrue(os.path.exists(os.path.join(out, "qc_strip.jpg")))
+        self.assertTrue(os.path.exists(os.path.join(out, "head_matte_crop.jpg")))
         import json
         with open(os.path.join(out, "qc_report.json"), encoding="utf-8") as f:
             report = json.load(f)
         self.assertEqual(report["verdict"], "PASS")
+        self.assertTrue(report["checks"]["lipsync_lock"])
+        self.assertTrue(report["checks"]["head_matte_crop"])
+        self.assertEqual(len(report["times"]), 8)
+
+
+class TestLipSyncReveal(unittest.TestCase):
+    def _lock(self, **kwargs):
+        defaults = dict(
+            climax_vo_start_s=16.80,
+            climax_vo_end_s=18.10,
+            raw_clip_start_s=0.0,
+            raw_clip_end_s=8.0,
+            source_speech_start_s=1.20,
+            dissolve_dur_s=0.50,
+            post_hold_s=0.80,
+            fps=30,
+        )
+        defaults.update(kwargs)
+        return compute_lipsync_lock(**defaults)
+
+    def test_lipsync_lock_is_one_to_one_with_zero_drift(self):
+        lock = self._lock()
+        self.assertAlmostEqual(lock.dissolve_dur_s, 0.50, places=5)
+        self.assertAlmostEqual(lock.post_hold_s, 0.80, places=5)
+        self.assertAlmostEqual(lock.source_start_s, 0.70, places=5)
+        self.assertAlmostEqual(lock.source_end_s, 3.30, places=5)
+        self.assertAlmostEqual(lock.dissolve_start_s, 16.30, places=5)
+        self.assertTrue(lock.zero_drift)
+        self.assertEqual(lock.drift_frames, 0.0)
+        self.assertEqual(lock.timeline_speech_frames, lock.source_speech_frames)
+        # Mid-sentence timeline frame maps 1:1 onto the source clip.
+        mid = 17.40
+        src = source_time_at_timeline(lock, mid)
+        self.assertAlmostEqual(src, 0.70 + (mid - 16.30), places=5)
+        # Speaking window stays locked: same frame count on both clocks.
+        self.assertEqual(
+            int(round((lock.climax_vo_end_s - lock.climax_vo_start_s) * 30)),
+            int(round((lock.source_speech_end_s - lock.source_speech_start_s) * 30)),
+        )
+
+    def test_preroll_validation_requires_dissolve_lead_in(self):
+        ok = self._lock()
+        self.assertEqual(validate_preroll(ok), [])
+        short = self._lock(source_speech_start_s=0.20, raw_clip_start_s=0.0)
+        errs = validate_preroll(short)
+        self.assertTrue(any("pre-roll" in e for e in errs))
+        overrun = self._lock(raw_clip_end_s=2.0)
+        errs = validate_preroll(overrun)
+        self.assertTrue(any("raw clip end" in e for e in errs))
+
+    def test_continuous_climax_rejects_jump_cuts(self):
+        spec = {
+            "fps": 30,
+            "lipsync_reveal": {
+                "enabled": True,
+                "rawClipStart": 0.0,
+                "rawClipEnd": 8.0,
+                "sourceSpeechStart": 1.20,
+                "climaxVoStart": 16.80,
+                "climaxVoEnd": 18.10,
+                "dissolveDurS": 0.50,
+                "postHoldS": 0.80,
+                "cuts": [{"at": 17.2}],
+                "continuous": True,
+                "heroPlacement": "behind-head",
+                "matchLook": True,
+                "matchVocalChain": True,
+            },
+        }
+        errs = validate_lipsync_reveal(spec)
+        self.assertTrue(any("jump-cuts" in e for e in errs))
+        spec["lipsync_reveal"]["cuts"] = []
+        self.assertEqual(validate_lipsync_reveal(spec), [])
+
+    def test_qc_strip_includes_dissolve_lipsync_and_behind_head_title(self):
+        spec = {
+            "fps": 30,
+            "timeline": {
+                "coldOpenEnd": 5.0,
+                "flashStart": 12.13,
+                "heroStart": 16.80,
+            },
+            "lipsync_reveal": {
+                "enabled": True,
+                "rawClipStart": 0.0,
+                "rawClipEnd": 8.0,
+                "sourceSpeechStart": 1.20,
+                "climaxVoStart": 16.80,
+                "climaxVoEnd": 18.10,
+                "dissolveDurS": 0.50,
+                "postHoldS": 0.80,
+            },
+        }
+        times = lipsync_qc_times(21.0, spec)
+        labels = lipsync_qc_labels()
+        self.assertEqual(len(times), 8)
+        self.assertEqual(len(labels), 8)
+        self.assertIn("0.50s dissolve", labels)
+        self.assertIn("live lip-sync", labels)
+        self.assertIn("behind-head title", labels)
+        lock = lock_from_spec(spec)
+        self.assertIsNotNone(lock)
+        dissolve_mid = lock.dissolve_start_s + 0.25
+        self.assertAlmostEqual(times[3], round(dissolve_mid * 30) / 30, places=5)
+        self.assertGreaterEqual(times[4], lock.climax_vo_start_s)
+        self.assertLess(times[4], lock.climax_vo_end_s)
+        self.assertGreaterEqual(times[5], lock.climax_vo_start_s)
+
+    def test_head_matte_crop_check_sharp_hair_no_halo(self):
+        h, w = 240, 160
+        frame = np.zeros((h, w, 3), dtype=np.uint8)
+        frame[:] = (18, 12, 10)
+        mask = np.zeros((h, w), dtype=np.uint8)
+        yy, xx = np.ogrid[:h, :w]
+        head = (yy - 70) ** 2 / 38 ** 2 + (xx - 80) ** 2 / 32 ** 2 <= 1.0
+        frame[head] = (210, 170, 140)
+        mask[head] = 255
+        # Bright title band sitting behind the crown, mostly uncovered at the top.
+        title = np.zeros((h, w, 4), dtype=np.uint8)
+        title[28:52, 24:136] = (255, 220, 180, 255)
+        frame[28:52, 24:136] = np.where(
+            mask[28:52, 24:136, None] >= 128,
+            frame[28:52, 24:136],
+            (255, 220, 180),
+        )
+        report = head_matte_crop_check(
+            frame, mask, title_rgba=title, title_bbox=(24, 28, 136, 52),
+        )
+        self.assertTrue(report["hair_edge_sharp"], report)
+        self.assertFalse(report["halo"], report)
+        self.assertGreaterEqual(report["legibility"], 0.999, report)
+        self.assertTrue(report["ok"], report)
+        # Crop is 1:1 native pixels (not a downscaled thumbnail).
+        x0, y0, x1, y1 = report["bbox"]
+        self.assertEqual(report["crop_shape"][0], y1 - y0 + 1)
+        self.assertEqual(report["crop_shape"][1], x1 - x0 + 1)
+
+        halo_mask = mask.copy()
+        halo_mask[head] = 180  # soft fringe
+        # Expand a mid-alpha ring to force a halo fail.
+        import cv2
+        dil = cv2.dilate(mask, np.ones((9, 9), np.uint8), iterations=1)
+        halo_mask[(dil > 0) & (mask == 0)] = 90
+        halo_report = head_matte_crop_check(frame, halo_mask, title_rgba=title, title_bbox=(24, 28, 136, 52))
+        self.assertTrue(halo_report["halo"] or not halo_report["ok"])
 
 
 if __name__ == "__main__":

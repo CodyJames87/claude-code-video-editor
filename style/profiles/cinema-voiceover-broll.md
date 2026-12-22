@@ -15,7 +15,8 @@ Base: `CLAUDE.md` + `style/cinema-voiceover-broll.md` + the cinema entries in `s
 | **Letterbox Reveal** | Bars through Act 1; open with the Act 2 reveal; return for the loop. |
 | **Editorial Serif** | Act 1 setup and hook. Italic / small-caps, wide tracking. |
 | **Condensed Display** | Act 2 conviction lines. |
-| **Behind-Shoulder Hero** | One climax line, depth-masked, warm under-light. |
+| **Behind-Head Hero** | One climax line behind the crown, depth-masked, warm under-light. |
+| **Lip-Sync Reveal** | v6 default. 0.50 s dissolve into 1:1 climax lip-sync, 0.80 s gaze hold. |
 | **Texture Loop** | Gaze hold, then texture + bars return to frame 1. |
 | **Cinema VO Chain** | Always, on the voiceover, before the mix. |
 | **3-Act Score** | Only when `music.enabled` is true. |
@@ -26,7 +27,8 @@ Base: `CLAUDE.md` + `style/cinema-voiceover-broll.md` + the cinema entries in `s
 - **Captions:** cinema cards, not Karaoke Captions. Words match the VO.
 - **Camera:** no talking-head punches. Handheld breath only.
 - **SFX:** heartbeat, flash whoosh, reveal boom. No whoosh/pop kit unless asked.
-- **QC:** storyboard gate, cinema QC checklist, 8-frame strip, then deliver for review.
+- **Payoff:** v6 Lip-Sync Reveal is the standing default (`lipsync_reveal`).
+- **QC:** storyboard gate, cinema QC checklist, 8-frame strip **and** 1:1 head-matte crop, then deliver for review.
 
 ## Run
 `python helpers/cinema_vo.py all --spec cinema/<name>.json` after the storyboard is approved.

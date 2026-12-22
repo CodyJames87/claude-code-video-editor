@@ -102,8 +102,8 @@ format. All original code on the Python + Remotion stack in this repo (no third-
   (safe side). No face found = UNSURE, nothing proposed. Ear/headphone margin touching a side edge is a note only.
 
 ### Cinema VO QC
-- **Looks like:** `qc_strip.jpg` (8 frames), `qc_report.md` / `.json` with loudness, phrase-tail, valley, and safe-zone checks.
-- **Use:** every `cinema-voiceover-broll` final, after the cinema render and before deliver. Then LOOK at the strip.
+- **Looks like:** `qc_strip.jpg` (8 frames, including the 0.50 s dissolve, live lip-sync, and behind-head title), `head_matte_crop.jpg` (1:1 hair-edge check), `qc_report.md` / `.json` with loudness, phrase-tail, valley, lock, and safe-zone checks.
+- **Use:** every `cinema-voiceover-broll` final, after the cinema render and before deliver. Then LOOK at the strip and the head-matte crop.
 - **CLI:** `python helpers/cinema_vo.py qc --spec cinema/<name>.json [--video out/<name>/<name>-shorts.mp4] [--transcribe]`
-- **Built by:** `helpers/cinema_vo/qc.py`
-- **QC / limits:** the strip is the grade. Frame 1 must be texture; last frame must meet frame 1; phrase tails must not clip.
+- **Built by:** `helpers/cinema_vo/qc.py`, `helpers/cinema_vo/lipsync.py`
+- **QC / limits:** the strip and the 1:1 crop are the grade. Frame 1 must be texture; last frame must meet frame 1; phrase tails must not clip; v6 lock must show zero drift; hair edges razor-sharp, zero halo, title 100% legible.
