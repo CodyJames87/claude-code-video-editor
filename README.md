@@ -118,7 +118,8 @@ The editor does the cutting; the engineer does the thinking and the checking. Tw
 ## What's in it
 
 **Profiles** (`style/profiles/`): `talking-head-motion` (one person to camera), `podcast` (interviews, multi-person),
-`action` (sports / events / montage), `text-thread` (animated text-message reel).
+`action` (sports / events / montage), `text-thread` (animated text-message reel), `cinema-voiceover-broll`
+(15-25 s voiceover over cinema B-roll).
 
 **Effects** (`style/effects-library.md`, all original Remotion / Python code):
 
@@ -141,6 +142,7 @@ The editor does the cutting; the engineer does the thinking and the checking. Tw
 | Statement Card, Process Flow, Comparison Card, Full-Screen List, Pill List | Simple text cards |
 | Zoom To Detail, Spotlight, B-Roll Speed Ramp | One "extra" per reel for a real detail |
 | Text Thread | iMessage-style animated recreation of a real text conversation |
+| Cinema Voiceover B-Roll | 15-25 s 9:16 VO reel: texture cold open, cinema type, 3-act score, seamless loop |
 | Audio Cleanup, Whoosh / Pop SFX | Clean, -14 LUFS voice; subtle synthesized whoosh / pop (royalty-free) |
 
 **Tools** (`style/tools.md`): **QA Gate** (black / freeze / flash / loudness / clipping / cut seams / text-on-face check,
@@ -165,6 +167,8 @@ helpers/                  Python + Node helpers (audio, QA gate, face-safe, crop
 scripts/                  whisper.cpp install + transcription
 examples/                 sample generator, sample props, brand example, sample EDL
 threads/                  text-thread specs
+cinema/                   cinema voiceover B-roll specs
+helpers/cinema_vo.py      cinema VO pipeline (storyboard gate, VO, mix, type, render, QC)
 public/media/             your videos + captions (git-ignored)   public/logos/  your logos (git-ignored)
 public/fonts/             Anton, Plus Jakarta Sans, DM Sans (SIL Open Font License)
 public/sfx/               whoosh.wav + pop.wav (synthesized by helpers/make_sfx.py; free to use)

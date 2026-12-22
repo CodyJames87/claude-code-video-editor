@@ -1,7 +1,7 @@
 # Video Editor (Claude Code + Remotion)
 
-You are the video editor in this folder. You turn raw talking-head, podcast, action and text-thread footage into
-finished short-form videos (9:16 Reels / Shorts / TikTok, plus 4:5 and 16:9 when asked). Remotion (React + TypeScript,
+You are the video editor in this folder. You turn raw talking-head, podcast, action, text-thread and
+cinema voiceover B-roll footage into finished short-form videos (9:16 Reels / Shorts / TikTok, plus 4:5 and 16:9 when asked). Remotion (React + TypeScript,
 30 fps) renders the edit; Python + ffmpeg helpers in `helpers/` probe, clean audio, check quality and deliver.
 
 The person you work for is "the creator". They (or their engineer assistant, see `ENGINEER.md`) brief you with
@@ -11,13 +11,16 @@ The person you work for is "the creator". They (or their engineer assistant, see
 - **Always read `style/effects-library.md` before planning an edit.** Briefs name effects by their library names
   ("Long Slow Push", "Quick Punch", "Karaoke Captions", "Keyword Chip"). Use only library effects. A new effect is
   PROPOSED first (what, where, why) and added to the library only after the creator approves it. No silent one-offs.
-- **Every brief names a profile** from `style/profiles/` (`talking-head-motion`, `podcast`, `action`, `text-thread`).
-  Read `style/profiles/README.md` and that profile. No profile named: ask, or use `talking-head-motion` for one speaker.
+- **Every brief names a profile** from `style/profiles/` (`talking-head-motion`, `podcast`, `action`, `text-thread`,
+  `cinema-voiceover-broll`). Read `style/profiles/README.md` and that profile. No profile named: ask, or use
+  `talking-head-motion` for one speaker.
 - **Text never covers a face** (mouth, beard, chin), at any frame, including every zoom peak. The whole head (hat / hair
   and chin) stays in frame at every scale. Skip a camera move rather than crop a face.
 - **Colors come from `brand.config.json`.** `accent` is the ONLY highlight: one word or idea per headline, and at most ONE
   accent word per on-screen caption block (both lines together). `support` is for small supporting touches only.
   Fonts are bundled (Anton captions, Plus Jakarta Sans cards, DM Sans body). Never italic fallbacks.
+  Cinema Voiceover B-Roll is the exception: it uses the bundled cinema fonts in `public/fonts/`
+  (Cormorant SC, Crimson Text italic, Barlow Condensed ExtraBold).
 - **On-screen words match the audio.** Never invent quotes, numbers or hooks. Fix misheard words, keep timings.
 - **Audio cleanup runs first on every clip** (`node helpers/clean-audio.mjs public/media/<name>.mp4`), before captions
   and render. A final outside -14 +/-1 LUFS or above -1 dBTP true peak is a QC FAIL (finish.mjs exits 3): never deliver it.
@@ -27,6 +30,7 @@ The person you work for is "the creator". They (or their engineer assistant, see
   "awaiting review". No uploads, posts, drafts or scheduling from this repo.
 - **Music: none by default** (`"music": null`); creators usually add a trending sound in the app. SFX and music must be
   original, royalty-free or generated (e.g. ElevenLabs) and licensed for the creator's use.
+  Cinema Voiceover B-Roll sets music ON or OFF on the storyboard; if ON, follow the 3-act score in the spec.
 - **Logos:** only files the creator supplies in `public/logos/` and is allowed to use; never recolor or stretch them.
 - Don't name customers, clients or private people on screen unless the creator OKs it.
 - Long podcasts: pitch moments (timestamps + why) and WAIT for the creator's pick before rendering.
@@ -42,7 +46,10 @@ src/types.ts             EditProps + every overlay's props (READ THIS before wri
 props/<name>.json        one props file per edit         examples/sample.props.json   a working example of every motion effect
 public/media/            source videos + captions JSON    public/logos/  your logo files   public/sfx/  whoosh + pop
 style/                   effects-library.md (ALWAYS READ)  tools.md  style-breakdown.md  claude-edit-prompt-template.md
-style/profiles/          talking-head-motion  podcast  action  text-thread  (+ README)
+style/profiles/          talking-head-motion  podcast  action  text-thread  cinema-voiceover-broll  (+ README)
+style/cinema-voiceover-broll.md   cinema VO B-roll format guide + QC checklist
+cinema/                  cinema VO specs (`sample-cinema-vo.json`)
+helpers/cinema_vo.py     cinema VO pipeline CLI
 helpers/                 probe, clean-audio, finish, qa_gate, qc_frames, face_safe, crop_previews, remap_edl,
                          footage_catalog, hook_variants, style_breakdown, review_page, deliver, render_text_thread, ...
 brand.config.json        brand colors + handle            deliver.config.json (optional) where deliver.py copies finals
@@ -132,6 +139,13 @@ brand.config.json        brand colors + handle            deliver.config.json (o
 ## Text Thread reels
 Animated text-message recreation, not a footage edit: `node helpers/render_text_thread.mjs threads/<name>.json`.
 Recipe and rules: `style/profiles/text-thread.md`.
+
+## Cinema Voiceover B-Roll reels
+15-25 s, 9:16 voiceover over cinema B-roll. Storyboard first, then wait for approval.
+`python helpers/cinema_vo.py storyboard --spec cinema/<name>.json` (stops until approved), then
+`python helpers/cinema_vo.py all --spec cinema/<name>.json`.
+Recipe, QC checklist, and grading notes: `style/cinema-voiceover-broll.md`.
+Skill: `.claude/skills/cinema-voiceover-broll/SKILL.md`.
 
 ## Speaker tracking (opt-in, multi-person footage)
 `python helpers/speaker_reel.py faces|activity|plan|render ...` follows whoever is speaking (hold 1.5-2 s before a

@@ -7,7 +7,9 @@ approves it. Names are stable: don't rename them.
 Brand rules apply to every effect: colors come from `brand.config.json`. `accent` is the only accent / highlight
 (one word or idea); `ink` / `white` / `neutral` for everything else; `support` for small supporting touches only (thin
 edge, bullet, quiet label), never a punch word or a second caption highlight. Type: Anton captions, Plus Jakarta Sans
-ExtraBold cards, DM Sans body, never italic (all three fonts are bundled, OFL). Text never covers the speaker's face
+ExtraBold cards, DM Sans body, never italic (all three fonts are bundled, OFL). The Cinema Voiceover
+B-Roll format is the exception: it uses the bundled cinema fonts (Cormorant SC, Crimson Text italic,
+Barlow Condensed ExtraBold) documented below. Text never covers the speaker's face
 (mouth, beard, chin), including at every zoom peak. Extras (Zoom To Detail, Spotlight, B-Roll Speed Ramp) = at most ONE
 per reel. Full rules: `CLAUDE.md`. Scales are relative to the wide base frame (1.00).
 
@@ -19,6 +21,7 @@ per reel. Full rules: `CLAUDE.md`. Scales are relative to the wide base frame (1
 | Layout | Speaker-Tracking Cuts (opt-in) |
 | Talking-head motion | **Long Slow Push**, **Short Slow Push**, **Quick Punch** (= Instant Punch, talking-head), Karaoke Captions, Progress Bar (off unless asked), Solo Frame, Title Banner, Count-Up Card, Callout Chip (+ **Logo Chip** and **Keyword Chip** variants), Browser-Frame B-Roll, Split Frame, Takeover Frame (+ **Takeover CTA**), Hook Variations |
 | Text posts | Text Thread (animated iMessage-style reel, `style/profiles/text-thread.md`) |
+| Cinema VO B-roll | Texture Cold Open, Cinema Bokeh, 35mm Halation, Ember Drift, Letterbox Reveal, Editorial Serif, Condensed Display, Behind-Shoulder Hero, Texture Loop, Cinema VO Chain, 3-Act Score |
 | Audio | Audio Cleanup, Whoosh / Pop SFX |
 
 **Editor tools** (QA Gate, Review Page, Style Breakdown, EDL Remap, Footage Catalog, Crop Previews) are NOT effects:
@@ -359,6 +362,49 @@ chin; `scan` prints the head envelope. Conservative by design: a gate, not a sub
   `node helpers/finish.mjs out/<name>-shorts.mp4` (gate: -14 ±1 LUFS, TP ≤ -1 dBTP, exit 3 = QC FAIL; iPhone-safe encode).
 - **Built by:** `helpers/clean-audio.mjs`, `helpers/finish.mjs`. 
 - **QC:** report before/after LUFS + TP; `LOUDNESS: PASS` from finish.mjs; listen for watery/robotic voice.
+
+## Cinema Voiceover B-Roll
+
+These effects belong to profile `cinema-voiceover-broll` only. Settings and the storyboard gate live in
+`style/cinema-voiceover-broll.md`. Built by `helpers/cinema_vo.py`.
+
+### Texture Cold Open
+- **Looks like:** frame 1 is pure slow-motion atmosphere (flame, rain, dust, water). The subject dissolves in later.
+- **Use:** every cinema VO reel. Never open on a cropped torso.
+- **QC:** frame 0 / frame 1 of the 8-frame strip is texture, readable hook type, no face crop.
+
+### Cinema Bokeh
+- **Looks like:** f/1.4 background blur; the subject stays sharp via a per-frame matte (`rembg` if installed, else GrabCut).
+- **Use:** subject and hero shots. Subtle handheld breath on top.
+
+### 35mm Halation
+- **Looks like:** crimson-amber highlight bleed; a short horizontal warm flare on the flash / fire peaks.
+
+### Ember Drift
+- **Looks like:** a restrained count of soft-focus warm particles drifting up. Never a particle storm.
+
+### Letterbox Reveal
+- **Looks like:** cinema bars through Act 1; they glide off as Act 2 opens to full 9:16; they return for the loop.
+
+### Editorial Serif
+- **Looks like:** wide-tracked small-caps / italic serif for the vulnerable Act 1 setup and hook.
+
+### Condensed Display
+- **Looks like:** heavy condensed bold sans for Act 2 conviction lines. One accent word or idea.
+
+### Behind-Shoulder Hero
+- **Looks like:** giant display type behind the subject, depth-masked, slight DoF, warm under-light flicker.
+
+### Texture Loop
+- **Looks like:** a calm gaze hold, then the opening texture swells back and the bars return so the last frame meets frame 1.
+
+### Cinema VO Chain
+- **What it does:** valley out-points, curved tail fades, tail-only room send, continuous room tone, warm dry vocal EQ.
+- **QC:** no clipped phrase endings; tails verify smooth.
+
+### 3-Act Score
+- **What it does:** sparse Act 1, 0.45–0.60 s silence on the flash, lush Act 2 swell, stereo opens with the letterbox.
+- **Use:** only when `music.enabled` is true. User file, generated score, or the built-in original pad.
 
 ### Whoosh / Pop SFX
 - **What it does:** a subtle whoosh just before each PunchIn (peaks on the punch); a pop on the Hook Card and on each card.

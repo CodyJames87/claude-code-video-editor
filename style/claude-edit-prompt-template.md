@@ -14,7 +14,7 @@ Name effects ONLY by their names in `style/effects-library.md` (e.g. "Steady Cra
 Edit this reel. Follow CLAUDE.md exactly (pipeline, "Never break these", Deliver rules).
 Read style\effects-library.md; every effect named below is from it.
 
-PROFILE (required): {{PROFILE}}    (talking-head-motion | podcast | action | text-thread)
+PROFILE (required): {{PROFILE}}    (talking-head-motion | podcast | action | text-thread | cinema-voiceover-broll)
   Read style\profiles\README.md and style\profiles\{{PROFILE}}.md. Take music/audio, hook style, pacing/cuts,
   captions/text density, camera effects and SFX from that profile's "Template fills" block, on top of the shared base
   (CLAUDE.md + style\effects-library.md). Lines under OVERRIDES below win over the fills; hard rules win over both.

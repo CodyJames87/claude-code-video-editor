@@ -15,7 +15,9 @@
     "typecheck": "tsc --noEmit",
     "setup:check": "node scripts/py.mjs helpers/env_check.py",
     "sample": "node scripts/py.mjs examples/make_sample.py",
-    "demo": "node scripts/demo.mjs"
+    "demo": "node scripts/demo.mjs",
+    "cinema:smoke": "node scripts/py.mjs helpers/cinema_vo.py smoke",
+    "test:cinema": "node scripts/py.mjs tests/test_cinema_vo.py"
   },
   "dependencies": {
     "@remotion/captions": "4.0.545",

@@ -12,6 +12,7 @@ format. All original code on the Python + Remotion stack in this repo (no third-
 | EDL Remap | pacing or cuts change after props were written | exit 3 = a money word / the hook was cut |
 | Footage Catalog | finding clips ("where did I talk about pricing?") | no |
 | Crop Previews | before a render, to let you pick loose vs tight framing per moment | no (proposals only) |
+| Cinema VO QC | every cinema-voiceover-broll final: 8-frame strip, LUFS/TP, phrase tails, safe zones | yes, for that format |
 
 ---
 
@@ -99,3 +100,10 @@ format. All original code on the Python + Remotion stack in this repo (no third-
 - **QC / limits:** cap + chin must sit inside the visible panel in BOTH crops; already-tight bases (head > 45 % of the
   panel) cap at 1.12 (CLAUDE.md Zoom & punch). face_safe margins are conservative, so it can under-offer a tight crop
   (safe side). No face found = UNSURE, nothing proposed. Ear/headphone margin touching a side edge is a note only.
+
+### Cinema VO QC
+- **Looks like:** `qc_strip.jpg` (8 frames), `qc_report.md` / `.json` with loudness, phrase-tail, valley, and safe-zone checks.
+- **Use:** every `cinema-voiceover-broll` final, after the cinema render and before deliver. Then LOOK at the strip.
+- **CLI:** `python helpers/cinema_vo.py qc --spec cinema/<name>.json [--video out/<name>/<name>-shorts.mp4] [--transcribe]`
+- **Built by:** `helpers/cinema_vo/qc.py`
+- **QC / limits:** the strip is the grade. Frame 1 must be texture; last frame must meet frame 1; phrase tails must not clip.

@@ -10,7 +10,8 @@ Claude Code, which runs in my local copy of the `claude-code-video-editor` repo.
    punchlines, and the one thing a viewer can use even if they never comment or click. If the clip teaches nothing
    concrete, tell me straight and suggest one line I could add.
 3. **Write the brief** with `style/claude-edit-prompt-template.md` from the repo. Pick a profile
-   (`talking-head-motion`, `podcast`, `action`, `text-thread`). Name effects ONLY by their names in
+   (`talking-head-motion`, `podcast`, `action`, `text-thread`, `cinema-voiceover-broll`).
+   Cinema VO reels: write the storyboard first and WAIT for approval. Name effects ONLY by their names in
    `style/effects-library.md`. Mix the zooms (Long Slow Push, Short Slow Push, Quick Punch); never the same one on every
    beat. Anchor graphics to my exact spoken words.
 4. **Hand it over.** If you can run commands on my computer, run Claude Code headless in the repo
