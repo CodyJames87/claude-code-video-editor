@@ -21,7 +21,7 @@ per reel. Full rules: `CLAUDE.md`. Scales are relative to the wide base frame (1
 | Layout | Speaker-Tracking Cuts (opt-in) |
 | Talking-head motion | **Long Slow Push**, **Short Slow Push**, **Quick Punch** (= Instant Punch, talking-head), Karaoke Captions, Progress Bar (off unless asked), Solo Frame, Title Banner, Count-Up Card, Callout Chip (+ **Logo Chip** and **Keyword Chip** variants), Browser-Frame B-Roll, Split Frame, Takeover Frame (+ **Takeover CTA**), Hook Variations |
 | Text posts | Text Thread (animated iMessage-style reel, `style/profiles/text-thread.md`) |
-| Cinema VO B-roll | Texture Cold Open, Cinema Bokeh, 35mm Halation, Ember Drift, Letterbox Reveal, Editorial Serif, Condensed Display, Behind-Head Hero, Lip-Sync Reveal, Texture Loop, Cinema VO Chain, 3-Act Score |
+| Cinema VO B-roll | Texture Cold Open, Cinema Bokeh, 35mm Halation, Ember Drift, Letterbox Reveal, Editorial Serif, Condensed Display, Behind-Head Hero, Lip-Sync Reveal, Texture Loop, Cinema VO Chain, Continuous Score |
 | Audio | Audio Cleanup, Whoosh / Pop SFX |
 
 **Editor tools** (QA Gate, Review Page, Style Breakdown, EDL Remap, Footage Catalog, Crop Previews) are NOT effects:
@@ -369,19 +369,19 @@ These effects belong to profile `cinema-voiceover-broll` only. Settings and the 
 `style/cinema-voiceover-broll.md`. Built by `helpers/cinema_vo.py`.
 
 ### Texture Cold Open
-- **Looks like:** frame 1 is pure slow-motion atmosphere (flame, rain, dust, water). The subject dissolves in later.
+- **Looks like:** frame 1 is pure slow-motion atmosphere (flame, rain, dust, water). The subject dissolves in later. Soft dark backing vignette behind hook type when the plate is bright.
 - **Use:** every cinema VO reel. Never open on a cropped torso.
 - **QC:** frame 0 / frame 1 of the 8-frame strip is texture, readable hook type, no face crop.
 
 ### Cinema Bokeh
-- **Looks like:** f/1.4 background blur; the subject stays sharp via a per-frame matte (`rembg` if installed, else GrabCut).
-- **Use:** subject and hero shots. Subtle handheld breath on top.
+- **Looks like:** far-background blur only (`sigma ~6.5`). The subject **and** the chair / immediate foreground stay sharp. Not heavy person-only AI bokeh.
+- **Use:** subject and hero shots. Subtle handheld breath on top. Full-res matte (`birefnet-portrait` if installed, else rembg / GrabCut).
 
 ### 35mm Halation
-- **Looks like:** crimson-amber highlight bleed; a short horizontal warm flare on the flash / fire peaks.
+- **Looks like:** light Kodak crimson-amber highlight bleed (`~0.26`); a short horizontal warm flare on the flash / fire peaks.
 
 ### Ember Drift
-- **Looks like:** a restrained count of soft-focus warm particles drifting up. Never a particle storm.
+- **Looks like:** a restrained count of soft-focus warm particles drifting up (`25–28`). Never a particle storm.
 
 ### Letterbox Reveal
 - **Looks like:** cinema bars through Act 1; they glide off as Act 2 opens to full 9:16; they return for the loop.
@@ -393,24 +393,24 @@ These effects belong to profile `cinema-voiceover-broll` only. Settings and the 
 - **Looks like:** heavy condensed bold sans for Act 2 conviction lines. One accent word or idea.
 
 ### Behind-Head Hero
-- **Looks like:** giant display type behind the crown of the speaker's head, depth-masked, slight DoF, warm firelight under-glow on the lower edge of the letters.
-- **Use:** v6 Lip-Sync Reveal payoff. Per-frame rembg head/shoulder matte.
+- **Looks like:** giant display type behind the crown of the speaker's head, depth-masked, slight DoF, warm firelight under-glow on the lower edge of the letters. Title sits above the face; only the crown kisses the bottom line.
+- **Use:** v6 Lip-Sync Reveal payoff. Full-resolution `birefnet-portrait` + RGB guided-filter hair refinement, cached masks.
 
 ### Lip-Sync Reveal
-- **Looks like:** Act 2 silent B-roll, then a 0.50 s cross-dissolve into continuous 1:1 frame-locked lip-sync of the climax sentence. Same grade, bokeh, halation, handheld, and embers. After the last word, ~0.80 s slow-mo gaze, then the texture loop.
+- **Looks like:** Act 2 kinetic B-roll, then a 0.50 s cross-dissolve into continuous 1:1 frame-locked lip-sync of the climax sentence. Same grade, bokeh, halation, handheld, and embers. After the last word, ~0.80 s slow-mo gaze, then the texture loop.
 - **Use:** standing default for every cinema VO reel unless `lipsync_reveal.enabled` is false.
-- **QC:** 8-frame strip includes the dissolve, live lip-sync, and behind-head title; plus a 1:1 head-matte crop (sharp hair, zero halo, title legible).
+- **QC:** 8-frame strip includes the dissolve, live lip-sync, and behind-head title; plus a 1:1 head-matte crop (sharp hair, zero halo, title legible and above the face).
 
 ### Texture Loop
-- **Looks like:** a calm gaze hold, then the opening texture swells back and the bars return so the last frame meets frame 1.
+- **Looks like:** a calm gaze hold, then the opening texture swells back and the bars return so the last frame meets frame 1. Ending dissolve is monotonic: zero jump-back frames.
 
 ### Cinema VO Chain
-- **What it does:** valley out-points, curved tail fades, tail-only room send, continuous room tone, warm dry vocal EQ.
-- **QC:** no clipped phrase endings; tails verify smooth.
+- **What it does:** valley out-points, curved tail fades, tail-only room send, continuous same-recording room tone, natural vocal EQ. No aggressive noise gate.
+- **QC:** no clipped phrase endings; tails verify smooth; cut pauses never go digitally silent.
 
-### 3-Act Score
-- **What it does:** sparse Act 1, 0.45–0.60 s silence on the flash, lush Act 2 swell, stereo opens with the letterbox.
-- **Use:** only when `music.enabled` is true. User file, generated score, or the built-in original pad.
+### Continuous Score
+- **What it does:** one uncut score slice straight through the Turn into the live lip-sync climax. Default Interstellar-style bed: ticking piano over drone, swelling strings and organ, cathedral crescendo under the closing line, 1.0 s fade at the loop. Stereo opens with the letterbox.
+- **Use:** only when `music.enabled` is true. User file, generated score, or the built-in original bed. No `-30 dB` / dead-silence dip and no hidden score splices.
 
 ### Whoosh / Pop SFX
 - **What it does:** a subtle whoosh just before each PunchIn (peaks on the punch); a pop on the Hook Card and on each card.

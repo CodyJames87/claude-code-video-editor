@@ -12,7 +12,7 @@ format. All original code on the Python + Remotion stack in this repo (no third-
 | EDL Remap | pacing or cuts change after props were written | exit 3 = a money word / the hook was cut |
 | Footage Catalog | finding clips ("where did I talk about pricing?") | no |
 | Crop Previews | before a render, to let you pick loose vs tight framing per moment | no (proposals only) |
-| Cinema VO QC | every cinema-voiceover-broll final: 8-frame strip, LUFS/TP, phrase tails, safe zones | yes, for that format |
+| Cinema VO QC | every cinema-voiceover-broll final: 1 s timeline sheet, 8-frame strip, matte crop, dissolve strip, audio continuity | yes, for that format |
 
 ---
 
@@ -102,8 +102,8 @@ format. All original code on the Python + Remotion stack in this repo (no third-
   (safe side). No face found = UNSURE, nothing proposed. Ear/headphone margin touching a side edge is a note only.
 
 ### Cinema VO QC
-- **Looks like:** `qc_strip.jpg` (8 frames, including the 0.50 s dissolve, live lip-sync, and behind-head title), `head_matte_crop.jpg` (1:1 hair-edge check), `qc_report.md` / `.json` with loudness, phrase-tail, valley, lock, and safe-zone checks.
-- **Use:** every `cinema-voiceover-broll` final, after the cinema render and before deliver. Then LOOK at the strip and the head-matte crop.
+- **Looks like:** `qc_timeline.jpg` (every 1 s from 0 to end), `qc_strip.jpg` (8 frames, including the 0.50 s dissolve, live lip-sync, and behind-head title), `head_matte_crop.jpg` (1:1 hair-edge check), `qc_dissolve_strip.jpg` (monotonic ending dissolve), `qc_report.md` / `.json` with loudness, phrase-tail, valley, lock, safe-zone, score-continuity, room-tone, and ambient 0-speech checks.
+- **Use:** every `cinema-voiceover-broll` final, after the cinema render and before deliver. Then LOOK at the timeline sheet, the strip, the head-matte crop, and the dissolve strip. Scan every 1 s tile for other people's hands, arms, legs, or silhouettes.
 - **CLI:** `python helpers/cinema_vo.py qc --spec cinema/<name>.json [--video out/<name>/<name>-shorts.mp4] [--transcribe]`
 - **Built by:** `helpers/cinema_vo/qc.py`, `helpers/cinema_vo/lipsync.py`
-- **QC / limits:** the strip and the 1:1 crop are the grade. Frame 1 must be texture; last frame must meet frame 1; phrase tails must not clip; v6 lock must show zero drift; hair edges razor-sharp, zero halo, title 100% legible.
+- **QC / limits:** the sheets are the grade. Frame 1 must be texture; last frame must meet frame 1; phrase tails must not clip; v6 lock must show zero drift; hair edges razor-sharp, zero halo, title 100% legible and above the face; no digital-silence holes; score stays continuous.

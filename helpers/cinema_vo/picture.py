@@ -15,7 +15,8 @@ from .lipsync import (
     lock_from_spec,
     source_time_at_timeline,
 )
-from .matte import build_shot_mattes, load_masks, synthetic_person_mask
+from .matte import build_shot_mattes, expand_foreground_mask, load_masks
+from .presets import look_config
 
 try:
     import cv2
@@ -66,7 +67,7 @@ def decode_frames(path: str, w: int, h: int, fps: int, start: float, count: int)
     return frames
 
 
-def apply_halation(fr: np.ndarray, flare_strength: float = 0.0) -> np.ndarray:
+def apply_halation(fr: np.ndarray, flare_strength: float = 0.0, amount: float = 0.26) -> np.ndarray:
     h, w = fr.shape[:2]
     small = cv2.resize(fr, (w // 4, h // 4), interpolation=cv2.INTER_AREA)
     lum = 0.299 * small[..., 0] + 0.587 * small[..., 1] + 0.114 * small[..., 2]
@@ -83,7 +84,7 @@ def apply_halation(fr: np.ndarray, flare_strength: float = 0.0) -> np.ndarray:
         hal[..., 1] += streak[..., 1] * 0.42 * flare_strength
         hal[..., 2] += streak[..., 2] * 0.12 * flare_strength
     hal_full = cv2.resize(hal, (w, h), interpolation=cv2.INTER_LINEAR)
-    return np.clip(fr + hal_full * 0.26, 0, 255)
+    return np.clip(fr + hal_full * float(amount), 0, 255)
 
 
 class EmberField:
@@ -125,11 +126,32 @@ class EmberField:
         return np.clip(fr + layer, 0, 255)
 
 
-def apply_bokeh(fr: np.ndarray, mask: np.ndarray) -> np.ndarray:
+def apply_bokeh(
+    fr: np.ndarray,
+    mask: np.ndarray,
+    sigma: float = 6.5,
+    keep_foreground: bool = True,
+) -> np.ndarray:
+    """Far-background blur only. Subject AND chair / immediate foreground stay sharp."""
     h, w = fr.shape[:2]
-    bg = cv2.GaussianBlur(fr, (0, 0), 6.5)
-    m = np.clip(cv2.resize(mask.astype(np.float32) / 255.0, (w, h), interpolation=cv2.INTER_LINEAR), 0.0, 1.0)[..., None]
+    bg = cv2.GaussianBlur(fr, (0, 0), float(sigma))
+    keep = expand_foreground_mask(mask) if keep_foreground else mask
+    m = np.clip(cv2.resize(keep.astype(np.float32) / 255.0, (w, h), interpolation=cv2.INTER_LINEAR), 0.0, 1.0)[..., None]
     return bg * (1.0 - m) + fr * m
+
+
+def apply_hook_vignette(fr: np.ndarray, overlay_rgba: np.ndarray, strength: float = 0.52) -> np.ndarray:
+    """Soft dark backing behind hook type when the opening texture is bright."""
+    luma = 0.299 * fr[..., 0] + 0.587 * fr[..., 1] + 0.114 * fr[..., 2]
+    if float(luma.mean()) < 92.0:
+        return fr
+    alpha = overlay_rgba[..., 3]
+    if float(alpha.max()) < 8:
+        return fr
+    plate = cv2.GaussianBlur(alpha.astype(np.float32), (0, 0), 28.0)
+    plate = np.clip(plate / 255.0 * float(strength), 0.0, 0.72)[..., None]
+    dark = fr * (1.0 - plate)
+    return dark
 
 
 def apply_handheld(fr: np.ndarray, t: float) -> np.ndarray:
@@ -144,6 +166,9 @@ def apply_handheld(fr: np.ndarray, t: float) -> np.ndarray:
 def overlay_rgba(fr: np.ndarray, ov: np.ndarray, alpha_mul: float = 1.0, dy: int = 0) -> np.ndarray:
     if dy > 0:
         ov = np.concatenate([ov[dy:], np.zeros((dy, ov.shape[1], 4), np.float32)], axis=0)
+    elif dy < 0:
+        up = -int(dy)
+        ov = np.concatenate([np.zeros((up, ov.shape[1], 4), np.float32), ov[:-up]], axis=0)
     al = (ov[..., 3:4] / 255.0) * alpha_mul
     return fr * (1.0 - al) + ov[..., :3] * al
 
@@ -223,10 +248,16 @@ def render_picture(spec: dict[str, Any], work_dir: str, out_mp4: str, max_frames
             stride = int((spec.get("matte") or {}).get("stride", 2))
             if shot.get("kind") == "lipsync":
                 stride = int(((spec.get("lipsync_reveal") or {}).get("matte") or {}).get("stride", 1))
-            if os.path.exists(mask_path):
-                masks[sid] = load_masks(mask_path)
+            cached = load_masks(mask_path, expect_hw=(h, w))
+            if cached is not None:
+                masks[sid] = cached
             else:
-                masks[sid] = build_shot_mattes(decoded[sid], backend, mask_path, stride=stride)
+                shot_backend = backend
+                if shot.get("kind") == "lipsync":
+                    shot_backend = ((spec.get("lipsync_reveal") or {}).get("matte") or {}).get("backend", backend)
+                masks[sid] = build_shot_mattes(
+                    decoded[sid], shot_backend, mask_path, stride=stride, full_res=True,
+                )
 
     texture_id = next((s["id"] for s in shots if s.get("kind") == "texture"), shots[0]["id"])
     texture_frames = decoded[texture_id]
@@ -245,12 +276,16 @@ def render_picture(spec: dict[str, Any], work_dir: str, out_mp4: str, max_frames
     if os.path.exists(p_hero):
         hero_title = np.asarray(Image.open(p_hero).convert("RGBA"), dtype=np.float32)
 
-    embers = EmberField(w, h, n=int((spec.get("look") or {}).get("emberCount", 28)))
-    look = spec.get("look") or {}
+    look = look_config(spec)
+    embers = EmberField(w, h, n=int(look.get("emberCount", 28)))
     do_embers = bool(look.get("embers", True))
     do_bokeh = bool(look.get("bokeh", True))
     do_handheld = bool(look.get("handheld", True))
     do_halation = bool(look.get("halation", True))
+    bokeh_sigma = float(look.get("bokehSigma", 6.5))
+    keep_fg = bool(look.get("keepForeground", True))
+    hal_amt = float(look.get("halationStrength", 0.26))
+    hook_vignette = bool(look.get("hookVignette", True))
 
     os.makedirs(os.path.dirname(os.path.abspath(out_mp4)) or ".", exist_ok=True)
     ff = fu.find_ffmpeg()
@@ -303,12 +338,12 @@ def render_picture(spec: dict[str, Any], work_dir: str, out_mp4: str, max_frames
         fr = raw
         if do_bokeh and shot["id"] in masks and kind in ("subject", "hero", "lipsync"):
             mk = masks[shot["id"]][min(idx, len(masks[shot["id"]]) - 1)]
-            fr = apply_bokeh(fr, mk)
+            fr = apply_bokeh(fr, mk, sigma=bokeh_sigma, keep_foreground=keep_fg)
         if do_halation:
             lum = float(raw.mean())
             if kind in ("hero", "lipsync"):
                 flare = 0.18 + 0.18 * min(1.0, max(0.0, (lum - 40.0) / 80.0))
-            fr = apply_halation(fr, flare_strength=flare)
+            fr = apply_halation(fr, flare_strength=flare, amount=hal_amt)
         if do_handheld and kind in ("subject", "hero", "lipsync"):
             fr = apply_handheld(fr, t)
         if do_embers and kind != "flash":
@@ -323,9 +358,14 @@ def render_picture(spec: dict[str, Any], work_dir: str, out_mp4: str, max_frames
             ls_raw = decoded[lipsync_shot["id"]][ls_idx].astype(np.float32)
             ls_fr = ls_raw
             if do_bokeh and lipsync_shot["id"] in masks:
-                ls_fr = apply_bokeh(ls_fr, masks[lipsync_shot["id"]][min(ls_idx, len(masks[lipsync_shot["id"]]) - 1)])
+                ls_fr = apply_bokeh(
+                    ls_fr,
+                    masks[lipsync_shot["id"]][min(ls_idx, len(masks[lipsync_shot["id"]]) - 1)],
+                    sigma=bokeh_sigma,
+                    keep_foreground=keep_fg,
+                )
             if do_halation:
-                ls_fr = apply_halation(ls_fr, 0.18)
+                ls_fr = apply_halation(ls_fr, 0.18, amount=hal_amt)
             if do_handheld:
                 ls_fr = apply_handheld(ls_fr, t)
             if do_embers:
@@ -352,9 +392,14 @@ def render_picture(spec: dict[str, Any], work_dir: str, out_mp4: str, max_frames
                 dest_idx = min(len(decoded[dest["id"]]) - 1, int(round(dest_local * fps)))
                 dest_fr = decoded[dest["id"]][dest_idx].astype(np.float32)
                 if do_bokeh and dest["id"] in masks:
-                    dest_fr = apply_bokeh(dest_fr, masks[dest["id"]][min(dest_idx, len(masks[dest["id"]]) - 1)])
+                    dest_fr = apply_bokeh(
+                        dest_fr,
+                        masks[dest["id"]][min(dest_idx, len(masks[dest["id"]]) - 1)],
+                        sigma=bokeh_sigma,
+                        keep_foreground=keep_fg,
+                    )
                 if do_halation:
-                    dest_fr = apply_halation(dest_fr, 0.10)
+                    dest_fr = apply_halation(dest_fr, 0.10, amount=hal_amt)
                 if do_handheld:
                     dest_fr = apply_handheld(dest_fr, t)
                 fr = fr * (1.0 - a) + dest_fr * a
@@ -368,13 +413,34 @@ def render_picture(spec: dict[str, Any], work_dir: str, out_mp4: str, max_frames
                 continue
             a = ease((t - s0) / 0.24) * ease((s1 - t) / 0.16)
             dy = int(round(12 * (1.0 - ease((t - s0) / 0.38))))
-            fr = overlay_rgba(fr, cards[card["id"]], a, dy)
+            ov = cards[card["id"]]
+            if hook_vignette and (card.get("id") in ("hook", "attr") or card.get("vignette")):
+                fr = apply_hook_vignette(fr, ov, strength=float(look.get("hookVignetteStrength", 0.52)))
+            fr = overlay_rgba(fr, ov, a, dy)
 
         # Depth-masked hero title.
         if t >= hero_start and hero_title is not None:
             a_sub = ease((t - hero_start) / 0.28) if hero_sub is not None else 0.0
             a_hero = ease((t - (hero_start + 0.15)) / 0.34)
             dy_h = int(round(16 * (1.0 - ease((t - (hero_start + 0.15)) / 0.45))))
+            # Sign-verified lift: keep the title above the face, crown kissing the bottom line.
+            hero_shot_pre = lipsync_shot if (lock is not None and lipsync_shot is not None) else next(
+                (s for s in shots if s.get("kind") == "hero"), shot
+            )
+            if hero_shot_pre["id"] in masks:
+                from .lipsync import hero_title_placement
+                hm_pre = masks[hero_shot_pre["id"]][min(idx, len(masks[hero_shot_pre["id"]]) - 1)]
+                title_alpha = hero_title[..., 3]
+                rows = np.where(title_alpha.max(axis=1) >= 40)[0]
+                cols = np.where(title_alpha.max(axis=0) >= 40)[0]
+                if rows.size and cols.size:
+                    place = hero_title_placement(
+                        cv2.resize(hm_pre.astype(np.uint8), (w, h), interpolation=cv2.INTER_LINEAR)
+                        if hm_pre.shape[:2] != (h, w) else hm_pre,
+                        (int(cols.min()), int(rows.min()), int(cols.max()), int(rows.max())),
+                    )
+                    if place.get("shift_y"):
+                        dy_h += int(place["shift_y"])
             if hero_sub is not None:
                 fr = overlay_rgba(fr, hero_sub, a_sub, 0)
             flicker = 0.96 + 0.08 * (0.5 + 0.5 * np.sin(2 * np.pi * 2.4 * t))
@@ -411,7 +477,7 @@ def render_picture(spec: dict[str, Any], work_dir: str, out_mp4: str, max_frames
             f_idx = (len(texture_frames) - rem) % len(texture_frames)
             fl_end = texture_frames[f_idx].astype(np.float32)
             if do_halation:
-                fl_end = apply_halation(fl_end, 0.25)
+                fl_end = apply_halation(fl_end, 0.25, amount=hal_amt)
             if do_embers:
                 fl_end = embers.apply(fl_end, t, 0.90)
             fr = fr * (1.0 - prog) + fl_end * prog

@@ -25,7 +25,10 @@ from cinema_vo.lipsync import (  # noqa: E402  re-export v6 helpers for `helpers
     validate_lipsync_reveal,
     validate_preroll,
     verify_zero_drift,
+    hero_title_placement,
 )
+from cinema_vo.presets import LOOK_DEFAULTS, MUSIC_DEFAULTS  # noqa: E402
+from cinema_vo.score import INTERSTELLAR_SCORE_PROMPT, synth_continuous_cinema_score  # noqa: E402
 
 __all__ = [
     "LipSyncLock",
@@ -42,6 +45,11 @@ __all__ = [
     "validate_lipsync_reveal",
     "validate_preroll",
     "verify_zero_drift",
+    "hero_title_placement",
+    "LOOK_DEFAULTS",
+    "MUSIC_DEFAULTS",
+    "INTERSTELLAR_SCORE_PROMPT",
+    "synth_continuous_cinema_score",
 ]
 
 if __name__ == "__main__":

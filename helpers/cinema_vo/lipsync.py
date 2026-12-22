@@ -95,7 +95,7 @@ def lipsync_config(spec: dict[str, Any]) -> dict[str, Any]:
         "continuous": True,
         "cuts": [],
         "trimFiller": list(FILLER_TRIM_DEFAULT),
-        "matte": {"backend": "rembg", "stride": 1},
+        "matte": {"backend": "birefnet-portrait", "stride": 1},
     }
     if isinstance(raw, dict):
         matte = dict(cfg["matte"])
@@ -560,6 +560,59 @@ def head_matte_crop_check(
         "visible_title_frac": round(visible_frac, 3),
         "bbox": bbox,
         "crop_shape": list(crop.shape),
+    }
+
+
+def hero_title_placement(
+    mask: np.ndarray,
+    title_bbox: tuple[int, int, int, int] | list[int] | None,
+    *,
+    kiss_px: int = 18,
+    face_clear_px: int = 8,
+) -> dict[str, Any]:
+    """Sign-verified vertical placement: title above the face, crown kissing the bottom line.
+
+    Returns the signed deltas:
+      kiss_delta  = (crown_y + kiss_px) - title_bottom   (>= 0 means the line sits at/above the kiss)
+      face_delta  = face_top - title_bottom              (> 0 means the title is fully above the face)
+    """
+    _ensure_cv2()
+    mask = np.asarray(mask)
+    if mask.dtype != np.uint8:
+        mask = np.clip(mask, 0, 255).astype(np.uint8)
+    ys, xs = np.where(mask >= 128)
+    if ys.size == 0 or not title_bbox:
+        return {
+            "ok": False,
+            "reason": "missing head mask or title bbox",
+            "kiss_delta": None,
+            "face_delta": None,
+        }
+    crown_y = int(ys.min())
+    y0, y1 = int(ys.min()), int(ys.max())
+    head_h = max(8, int(0.42 * (y1 - y0 + 1)))
+    face_top = crown_y + max(6, int(0.28 * head_h))
+    _x0, _y0, _x1, title_bottom = [int(v) for v in title_bbox]
+    kiss_delta = (crown_y + int(kiss_px)) - title_bottom
+    face_delta = face_top - title_bottom
+    above_face = face_delta > int(face_clear_px)
+    kissing = title_bottom >= crown_y - int(kiss_px) and title_bottom <= crown_y + int(kiss_px) + 24
+    # Title may sit a little higher than a perfect kiss, but never drop onto the face.
+    ok = bool(above_face and title_bottom <= crown_y + int(kiss_px) + 24)
+    shift_y = 0
+    if title_bottom > crown_y + int(kiss_px):
+        shift_y = (crown_y + int(kiss_px)) - title_bottom  # negative = move up
+    return {
+        "ok": ok,
+        "crown_y": crown_y,
+        "face_top": face_top,
+        "title_bottom": title_bottom,
+        "kiss_delta": int(kiss_delta),
+        "face_delta": int(face_delta),
+        "above_face": above_face,
+        "kissing_crown": kissing,
+        "shift_y": int(shift_y),
+        "sign_verified": bool(face_delta > 0 and (kiss_delta >= -24)),
     }
 
 

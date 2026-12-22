@@ -1,4 +1,4 @@
-"""3-act sound design, chest-feel SFX, narrow-to-wide stereo, phone loudness."""
+"""Continuous cinema score, chest-feel SFX, narrow-to-wide stereo, phone loudness."""
 from __future__ import annotations
 
 import json
@@ -19,7 +19,19 @@ from .audio_io import (
     rms,
     save_wav,
 )
-from .sfx import add_boom, add_whoosh, lub_dub, synth_fire_bed, synth_three_act_score
+from .presets import (
+    FINAL_LUFS_MAX,
+    FINAL_LUFS_MIN,
+    FINAL_LUFS_TARGET,
+    MUSIC_LUFS_MAX,
+    MUSIC_LUFS_MIN,
+    MUSIC_LUFS_TARGET,
+    SCORE_FADE_OUT_S,
+    TRUE_PEAK_MAX,
+    music_config,
+)
+from .score import synth_continuous_cinema_score
+from .sfx import add_boom, add_whoosh, lub_dub, synth_fire_bed
 
 
 def _speech_envelope(marks: list[dict], n: int, sr: int) -> tuple[np.ndarray, np.ndarray]:
@@ -68,20 +80,23 @@ def mix_soundtrack(spec: dict[str, Any], work_dir: str) -> dict[str, Any]:
     timeline = spec.get("timeline") or {}
     drop0 = float(timeline.get("dropStart", max(0.4, dur * 0.52)))
     reveal = float(timeline.get("reveal", drop0 + 0.55))
-    silence = float(np.clip(reveal - drop0, 0.45, 0.60))
-    reveal = drop0 + silence
+    # Turn / flash still marks picture and stereo; the score itself never drops out.
+    turn_gap = float(np.clip(reveal - drop0, 0.45, 0.60))
+    reveal = drop0 + turn_gap
 
-    music_cfg = spec.get("music") or {}
+    music_cfg = music_config(spec)
     music_on = bool(music_cfg.get("enabled", False))
     amb_cfg = spec.get("ambience") or {}
+    climax_s = float(timeline.get("heroStart", timeline.get("gazeHoldStart", dur * 0.82)))
 
     if music_on:
         src = music_cfg.get("src")
         if src and os.path.exists(src):
+            # One continuous slice: trim/pad only. Never concat hidden splices.
             mu = pad_or_trim(load_audio(src, SR, 2), n)
         else:
-            print("music.enabled but no src file; synthesizing an original 3-act pad")
-            mu = synth_three_act_score(n, SR, reveal_s=reveal)
+            print("music.enabled but no src file; synthesizing a continuous cinema score")
+            mu = synth_continuous_cinema_score(n, SR, climax_s=climax_s)
     else:
         mu = np.zeros((n, 2), dtype=np.float64)
 
@@ -113,22 +128,18 @@ def mix_soundtrack(spec: dict[str, Any], work_dir: str) -> dict[str, Any]:
     mu_st = mu_n * mg[:, None] * vg
     fi_st = fi_n * fg[:, None] * vg
 
-    # Music envelope: gentle open, dead-silence drop, Act 2 lift, end taper.
+    # Continuous score: gentle open, unbroken through the Turn / lip-sync,
+    # smooth 1.0 s fade-out at the loop. No -30 dB or dead-silence dip.
+    fade_out = float(music_cfg.get("fadeOutS", SCORE_FADE_OUT_S))
     mu_env = np.ones(n)
     open_m = tt < 0.45
     mu_env[open_m] = 0.50 + 0.50 * (0.5 - 0.5 * np.cos(np.pi * tt[open_m] / 0.45))
-    end_m = tt > dur - 0.70
-    mu_env[end_m] = 0.5 + 0.5 * np.cos(np.pi * (tt[end_m] - (dur - 0.70)) / 0.70)
-
-    sil = np.ones(n)
-    d_in = (tt >= drop0 - 0.06) & (tt < drop0)
-    sil[d_in] = 0.01 + 0.99 * (0.5 + 0.5 * np.cos(np.pi * (tt[d_in] - (drop0 - 0.06)) / 0.06))
-    sil[(tt >= drop0) & (tt < reveal - 0.02)] = 0.01
-    d_out = (tt >= reveal - 0.02) & (tt < reveal + 0.04)
-    sil[d_out] = 0.01 + 0.99 * (0.5 - 0.5 * np.cos(np.pi * (tt[d_out] - (reveal - 0.02)) / 0.06))
+    end_m = tt > dur - fade_out
+    mu_env[end_m] = 0.5 + 0.5 * np.cos(np.pi * (tt[end_m] - (dur - fade_out)) / max(fade_out, 1e-6))
+    # Soft lift into Act 2 without cutting the bed.
     act2_boost = np.where(tt >= reveal, db_to_lin(0.6), 1.0)
     if music_on:
-        mu_st *= (mu_env * sil * act2_boost)[:, None]
+        mu_st *= (mu_env * act2_boost)[:, None]
 
     fi_boost = np.ones(n)
     cold = float(timeline.get("coldOpenEnd", min(4.8, dur * 0.22)))
@@ -176,20 +187,18 @@ def mix_soundtrack(spec: dict[str, Any], work_dir: str) -> dict[str, Any]:
     pre = os.path.join(work_dir, "mix_pre.wav")
     save_wav(pre, mix)
 
-    target = float(spec.get("loudness", {}).get("integratedLufs", -14.2))
-    target = float(np.clip(target, -14.5, -14.0))
+    target = float(spec.get("loudness", {}).get("integratedLufs", FINAL_LUFS_TARGET))
+    target = float(np.clip(target, FINAL_LUFS_MIN, FINAL_LUFS_MAX))
     final_wav = os.path.join(work_dir, "mix_final.wav")
-    normalize_wav(pre, final_wav, lufs=target, tp=-1.0)
+    normalize_wav(pre, final_wav, lufs=target, tp=TRUE_PEAK_MAX)
     loud = measure_file(final_wav)
 
     music_lufs = None
     if music_on:
         music_lufs = measure_file(os.path.join(work_dir, "stem_music.wav")).get("integrated_lufs")
-        # Nudge music stem report after the same mix gain path; measure the ducked bed in isolation.
-        if music_lufs is not None and not (-22.5 <= music_lufs <= -20.5):
-            # Scale music toward the phone-audible window, then rebuild the final once.
-            mid = -21.5
-            scale = db_to_lin(mid - music_lufs)
+        # Nudge music stem into the locked -20.5 .. -22.0 LUFS window, then rebuild once.
+        if music_lufs is not None and not (MUSIC_LUFS_MIN <= music_lufs <= MUSIC_LUFS_MAX):
+            scale = db_to_lin(MUSIC_LUFS_TARGET - music_lufs)
             mu_st *= scale
             save_wav(os.path.join(work_dir, "stem_music.wav"), mu_st)
             mix = vo_st + mu_st + fi_st + sfx
@@ -197,27 +206,65 @@ def mix_soundtrack(spec: dict[str, Any], work_dir: str) -> dict[str, Any]:
             if peak > 0.98:
                 mix *= 0.98 / peak
             save_wav(pre, mix)
-            normalize_wav(pre, final_wav, lufs=target, tp=-1.0)
+            normalize_wav(pre, final_wav, lufs=target, tp=TRUE_PEAK_MAX)
             loud = measure_file(final_wav)
             music_lufs = measure_file(os.path.join(work_dir, "stem_music.wav")).get("integrated_lufs")
+
+    # Voice + ambient only: creator can pair a licensed track in-app.
+    va = vo_st + fi_st
+    va_peak = float(np.abs(va).max())
+    if va_peak > 0.98:
+        va *= 0.98 / va_peak
+    va_pre = os.path.join(work_dir, "mix_voice_ambient_pre.wav")
+    va_wav = os.path.join(work_dir, "mix_voice_ambient.wav")
+    save_wav(va_pre, va)
+    normalize_wav(va_pre, va_wav, lufs=target, tp=TRUE_PEAK_MAX)
 
     report = {
         "duration": round(dur, 3),
         "dropStart": drop0,
         "reveal": reveal,
-        "silenceSec": round(silence, 3),
+        "silenceSec": 0.0,
+        "scoreContinuous": True,
         "musicEnabled": music_on,
         "integrated_lufs": loud.get("integrated_lufs"),
         "true_peak_dbtp": loud.get("true_peak_dbtp"),
         "music_lufs": music_lufs,
         "mixPath": final_wav,
+        "voiceAmbientPath": va_wav,
         "widthAct1": 0.35,
         "widthAct2": 1.10,
+        "fadeOutS": fade_out,
     }
     with open(os.path.join(work_dir, "mix_report.json"), "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)
     print(
         f"mix {dur:.3f}s  LUFS={report['integrated_lufs']}  TP={report['true_peak_dbtp']}  "
-        f"music={music_lufs}  silence={silence:.2f}s @ {drop0:.2f}->{reveal:.2f}"
+        f"music={music_lufs}  continuous=yes  turn={drop0:.2f}->{reveal:.2f}"
     )
     return report
+
+
+def export_voice_ambient_variant(video: str, voice_ambient_wav: str, dest: str) -> str:
+    """Mux the finished picture with voice+ambient only (`-c:v copy`)."""
+    import subprocess
+    import sys
+
+    helpers = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if helpers not in sys.path:
+        sys.path.insert(0, helpers)
+    import ffutil as fu  # noqa: E402
+
+    os.makedirs(os.path.dirname(os.path.abspath(dest)) or ".", exist_ok=True)
+    ff = fu.find_ffmpeg()
+    subprocess.run(
+        [
+            ff, "-v", "error", "-y",
+            "-i", video, "-i", voice_ambient_wav,
+            "-map", "0:v", "-map", "1:a",
+            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+            "-shortest", "-movflags", "+faststart", dest,
+        ],
+        check=True,
+    )
+    return dest

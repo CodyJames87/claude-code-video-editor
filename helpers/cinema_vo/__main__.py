@@ -17,7 +17,7 @@ ROOT = os.path.dirname(HELPERS)
 if HELPERS not in sys.path:
     sys.path.insert(0, HELPERS)
 
-from cinema_vo.mix import mix_soundtrack  # noqa: E402
+from cinema_vo.mix import export_voice_ambient_variant, mix_soundtrack  # noqa: E402
 from cinema_vo.picture import render_picture  # noqa: E402
 from cinema_vo.qc import run_qc  # noqa: E402
 from cinema_vo.sample import build_sample  # noqa: E402
@@ -69,6 +69,18 @@ def cmd_render(args: argparse.Namespace) -> None:
     wd = work_dir(spec)
     out = os.path.join(wd, f"{spec['name']}-shorts.mp4")
     render_picture(spec, wd, out, max_frames=args.max_frames)
+
+
+def cmd_stems(args: argparse.Namespace) -> None:
+    spec = _load(args.spec, require_media=False, smoke=False)
+    wd = work_dir(spec)
+    video = args.video or os.path.join(wd, f"{spec['name']}-shorts.mp4")
+    va_wav = os.path.join(wd, "mix_voice_ambient.wav")
+    dest = args.out or os.path.join(wd, f"{spec['name']}-voice-ambient.mp4")
+    if not os.path.exists(va_wav):
+        raise SystemExit("mix_voice_ambient.wav missing; run mix or all first")
+    export_voice_ambient_variant(video, va_wav, dest)
+    print(f"VOICE+AMBIENT  {dest}  (-c:v copy; pair a licensed track in-app)")
 
 
 def cmd_qc(args: argparse.Namespace) -> None:
@@ -126,6 +138,9 @@ def main(argv: list[str] | None = None) -> None:
     sp = sub.add_parser("qc"); add_spec(sp)
     sp.add_argument("--video"); sp.add_argument("--transcribe", action="store_true")
     sp.set_defaults(func=cmd_qc)
+    sp = sub.add_parser("stems"); add_spec(sp)
+    sp.add_argument("--video"); sp.add_argument("--out")
+    sp.set_defaults(func=cmd_stems)
     sp = sub.add_parser("all"); add_spec(sp)
     sp.add_argument("--allow-unapproved", action="store_true")
     sp.add_argument("--max-frames", type=int, default=None)

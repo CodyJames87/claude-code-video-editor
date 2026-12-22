@@ -16,6 +16,7 @@ from cinema_vo.audio_io import apply_stereo_width, curved_tail_fade, rms_db  # n
 from cinema_vo.lipsync import (  # noqa: E402
     compute_lipsync_lock,
     head_matte_crop_check,
+    hero_title_placement,
     lipsync_qc_labels,
     lipsync_qc_times,
     lock_from_spec,
@@ -23,9 +24,32 @@ from cinema_vo.lipsync import (  # noqa: E402
     validate_lipsync_reveal,
     validate_preroll,
 )
-from cinema_vo.sfx import heartbeat_thump, sub_boom  # noqa: E402
+from cinema_vo.matte import expand_foreground_mask, rgb_guided_filter  # noqa: E402
+from cinema_vo.picture import apply_bokeh  # noqa: E402
+from cinema_vo.presets import (  # noqa: E402
+    BOKEH_SIGMA,
+    EMBER_COUNT,
+    HALATION_STRENGTH,
+    LOOK_DEFAULTS,
+    MUSIC_LUFS_MAX,
+    MUSIC_LUFS_MIN,
+    look_config,
+)
+from cinema_vo.qc import (  # noqa: E402
+    ambient_speech_check,
+    audio_continuity_check,
+    monotonic_dissolve_check,
+    timeline_qc_times,
+)
+from cinema_vo.score import (  # noqa: E402
+    INTERSTELLAR_SCORE_PROMPT,
+    assert_continuous_score_spec,
+    synth_continuous_cinema_score,
+)
+from cinema_vo.sfx import heartbeat_thump, sub_boom, synth_fire_bed  # noqa: E402
+from cinema_vo.spec import validate_spec  # noqa: E402
 from cinema_vo.text import render_card, resolve_font  # noqa: E402
-from cinema_vo.vo import apply_phrase_fades, find_valley, verify_tail  # noqa: E402
+from cinema_vo.vo import VOCAL_EQ, apply_phrase_fades, find_valley, verify_tail, vocal_chain_is_natural  # noqa: E402
 
 
 class TestCinemaAudio(unittest.TestCase):
@@ -121,13 +145,25 @@ class TestCinemaSmoke(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(out, "sample-cinema-vo-shorts.mp4")))
         self.assertTrue(os.path.exists(os.path.join(out, "qc_strip.jpg")))
         self.assertTrue(os.path.exists(os.path.join(out, "head_matte_crop.jpg")))
+        self.assertTrue(os.path.exists(os.path.join(out, "qc_timeline.jpg")))
+        self.assertTrue(os.path.exists(os.path.join(out, "qc_dissolve_strip.jpg")))
+        self.assertTrue(os.path.exists(os.path.join(out, "mix_voice_ambient.wav")))
         import json
         with open(os.path.join(out, "qc_report.json"), encoding="utf-8") as f:
             report = json.load(f)
-        self.assertEqual(report["verdict"], "PASS")
+        self.assertEqual(report["verdict"], "PASS", report.get("checks"))
         self.assertTrue(report["checks"]["lipsync_lock"])
         self.assertTrue(report["checks"]["head_matte_crop"])
+        self.assertTrue(report["checks"]["timeline_sheet"])
+        self.assertTrue(report["checks"]["dissolve_monotonic"])
+        self.assertTrue(report["checks"]["audio_continuity"])
+        self.assertTrue(report["checks"]["score_continuous"])
         self.assertEqual(len(report["times"]), 8)
+        self.assertGreaterEqual(len(report["timelineTimes"]), 2)
+        with open(os.path.join(out, "mix_report.json"), encoding="utf-8") as f:
+            mix = json.load(f)
+        self.assertEqual(mix.get("silenceSec"), 0.0)
+        self.assertTrue(mix.get("scoreContinuous"))
 
 
 class TestLipSyncReveal(unittest.TestCase):
@@ -270,6 +306,155 @@ class TestLipSyncReveal(unittest.TestCase):
         halo_mask[(dil > 0) & (mask == 0)] = 90
         halo_report = head_matte_crop_check(frame, halo_mask, title_rgba=title, title_bbox=(24, 28, 136, 52))
         self.assertTrue(halo_report["halo"] or not halo_report["ok"])
+
+
+class TestContinuousScoreAndPresets(unittest.TestCase):
+    def test_locked_look_defaults(self):
+        self.assertEqual(BOKEH_SIGMA, 6.5)
+        self.assertEqual(HALATION_STRENGTH, 0.26)
+        self.assertEqual(EMBER_COUNT, 28)
+        self.assertEqual(LOOK_DEFAULTS["keepForeground"], True)
+        cfg = look_config({"look": {"emberCount": 40}})
+        self.assertEqual(cfg["emberCount"], 28)
+        self.assertEqual(MUSIC_LUFS_MIN, -22.0)
+        self.assertEqual(MUSIC_LUFS_MAX, -20.5)
+
+    def test_natural_vocal_chain_has_no_gate(self):
+        self.assertTrue(vocal_chain_is_natural(VOCAL_EQ))
+        self.assertNotIn("agate", VOCAL_EQ)
+        self.assertNotIn("silenceremove", VOCAL_EQ)
+
+    def test_continuous_score_never_drops_to_silence_mid_reel(self):
+        n = 48000 * 4
+        score = synth_continuous_cinema_score(n, 48000, climax_s=3.2)
+        self.assertEqual(score.shape, (n, 2))
+        mid = score[int(1.2 * 48000):int(2.6 * 48000)]
+        rms = float(np.sqrt(np.mean(mid ** 2)))
+        self.assertGreater(rms, 0.01)
+        # Interior windows stay above digital silence.
+        hop = 2400
+        for i in range(int(0.4 * 48000), int(3.4 * 48000), hop):
+            w = score[i:i + hop]
+            self.assertGreater(float(np.sqrt(np.mean(w ** 2))), 1e-4)
+
+    def test_score_spec_rejects_silence_dips_and_splices(self):
+        self.assertEqual(assert_continuous_score_spec({"enabled": True, "continuous": True}), [])
+        errs = assert_continuous_score_spec({
+            "enabled": True,
+            "continuous": False,
+            "silenceOnFlash": True,
+            "score": "dead silence on the flash",
+        })
+        self.assertTrue(any("continuous" in e for e in errs))
+        self.assertTrue(any("silence" in e or "mute" in e for e in errs))
+        self.assertIn("piano", INTERSTELLAR_SCORE_PROMPT.lower())
+        self.assertIn("1.0 second", INTERSTELLAR_SCORE_PROMPT)
+
+    def test_sample_spec_rejects_legacy_silence_drop_copy(self):
+        spec = {
+            "name": "legacy-drop",
+            "profile": "cinema-voiceover-broll",
+            "fps": 30,
+            "storyboard": {
+                "hook": "if the work stops tomorrow",
+                "acts": {"act1": "a", "cut": "b", "act2": "c"},
+                "pauses": [{"after": "hook", "seconds": 1.0, "why": "breath"}],
+                "music": "dead silence on the flash",
+            },
+            "music": {"enabled": True, "score": "dead silence on the flash"},
+            "voiceover": {"phrases": [
+                {"start": 0.0, "end": 1.0, "text": "if the work stops tomorrow"},
+                {"start": 1.2, "end": 2.0, "text": "start over"},
+            ]},
+            "shots": [{"id": "cold", "kind": "texture", "src": "x.mp4"}],
+            "lipsync_reveal": {"enabled": False},
+        }
+        errs = validate_spec(spec, require_media=False, smoke=True)
+        self.assertTrue(any("silence" in e for e in errs), errs)
+
+
+class TestLookAndMatte(unittest.TestCase):
+    def test_bokeh_keeps_chair_band_sharper_than_far_background(self):
+        h, w = 180, 120
+        rng = np.random.default_rng(2)
+        fr = rng.integers(0, 255, (h, w, 3), dtype=np.uint8).astype(np.float32)
+        # High-frequency chair texture under the subject.
+        fr[120:160, 30:90] = 40
+        fr[120:160:2, 30:90] = 220
+        mask = np.zeros((h, w), dtype=np.uint8)
+        mask[40:130, 40:80] = 255
+        keep = expand_foreground_mask(mask)
+        self.assertGreater(int(keep[145, 60]), 40)
+        out = apply_bokeh(fr, mask, sigma=6.5, keep_foreground=True)
+        chair_var = float(np.var(out[120:160, 30:90]))
+        far_var = float(np.var(out[10:30, 5:25]))
+        self.assertGreater(chair_var, far_var)
+
+    def test_guided_filter_returns_unit_matte(self):
+        rng = np.random.default_rng(3)
+        frame = rng.integers(0, 255, (64, 48, 3), dtype=np.uint8)
+        mask = np.zeros((64, 48), dtype=np.uint8)
+        mask[16:48, 12:36] = 255
+        refined = rgb_guided_filter(frame, mask)
+        self.assertEqual(refined.shape, mask.shape)
+        self.assertGreaterEqual(float(refined.min()), 0.0)
+        self.assertLessEqual(float(refined.max()), 1.0)
+        self.assertGreater(float(refined[32, 24]), float(refined[2, 2]))
+
+    def test_hero_title_sign_verified_above_face(self):
+        h, w = 240, 160
+        mask = np.zeros((h, w), dtype=np.uint8)
+        mask[70:200, 50:110] = 255
+        # Title bottom at 68, crown at 70: above the face, crown kissing.
+        ok = hero_title_placement(mask, (30, 28, 130, 68))
+        self.assertTrue(ok["above_face"], ok)
+        self.assertTrue(ok["sign_verified"], ok)
+        self.assertGreater(ok["face_delta"], 0)
+        bad = hero_title_placement(mask, (30, 90, 130, 140))
+        self.assertFalse(bad["above_face"], bad)
+        self.assertLess(bad["shift_y"], 0)
+
+
+class TestCinemaQcHelpers(unittest.TestCase):
+    def test_timeline_times_cover_zero_to_end(self):
+        times = timeline_qc_times(5.4, step=1.0)
+        self.assertEqual(times[0], 0.0)
+        self.assertGreaterEqual(times[-1], 5.3)
+        self.assertIn(1.0, times)
+        self.assertIn(5.0, times)
+
+    def test_monotonic_dissolve_detects_jump_back(self):
+        last = np.full((40, 24, 3), 200, dtype=np.uint8)
+        frames = [
+            np.full((40, 24, 3), 10, dtype=np.uint8),
+            np.full((40, 24, 3), 80, dtype=np.uint8),
+            np.full((40, 24, 3), 150, dtype=np.uint8),
+            last,
+        ]
+        ok = monotonic_dissolve_check(frames)
+        self.assertTrue(ok["ok"], ok)
+        jumped = frames[:2] + [np.full((40, 24, 3), 12, dtype=np.uint8), last]
+        bad = monotonic_dissolve_check(jumped)
+        self.assertFalse(bad["ok"], bad)
+        self.assertGreaterEqual(bad["jump_backs"], 1)
+
+    def test_audio_continuity_flags_digital_silence_hole(self):
+        sr = 48000
+        t = np.arange(sr) / sr
+        tone = 0.1 * np.sin(2 * np.pi * 180 * t)
+        stereo = np.stack([tone, tone], axis=1)
+        self.assertTrue(audio_continuity_check(stereo, sr)["ok"])
+        holed = stereo.copy()
+        holed[int(0.40 * sr):int(0.55 * sr)] = 0.0
+        bad = audio_continuity_check(holed, sr)
+        self.assertFalse(bad["ok"], bad)
+        self.assertTrue(bad["holes"])
+
+    def test_procedural_fire_bed_is_zero_speech(self):
+        bed = synth_fire_bed(48000, 48000)
+        report = ambient_speech_check(bed, 48000)
+        self.assertTrue(report["ok"], report)
+        self.assertFalse(report.get("speech"))
 
 
 if __name__ == "__main__":
